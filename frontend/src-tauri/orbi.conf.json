@@ -1,0 +1,9 @@
+{
+  "bundle": {
+    "resources": {
+      "../public/orbi/v1/": "orbi/v1/",
+      "orbi/index.html": "orbi/v1/index.html",
+      "orbi/panel.js": "orbi/v1/panel.js"
+    }
+  }
+}

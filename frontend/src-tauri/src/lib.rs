@@ -1,3 +1,9 @@
+#[cfg(any(test, target_os = "macos"))]
+mod orbi;
+#[cfg(target_os = "macos")]
+mod orbi_host;
+#[cfg(target_os = "macos")]
+mod orbi_panel;
 use std::sync::Arc;
 use std::time::Duration;
 use tauri::menu::{MenuBuilder, MenuItemBuilder};
@@ -3124,11 +3130,12 @@ mod native_overlay {
     /// Create an autoreleased NSString from a Rust &str.
     unsafe fn nsstring(s: &str) -> *mut Object {
         let obj: *mut Object = msg_send![class!(NSString), alloc];
-        msg_send![obj,
+        let value: *mut Object = msg_send![obj,
             initWithBytes: s.as_ptr()
             length: s.len()
             encoding: 4usize  // NSUTF8StringEncoding
-        ]
+        ];
+        msg_send![value, autorelease]
     }
 
     // ------------------------------------------------------------------
@@ -3219,6 +3226,7 @@ mod native_overlay {
             let mut decl = ClassDecl::new("JarvisOverlayNavDelegate", sup).unwrap();
             extern "C" fn did_finish(_: &Object, _: Sel, wv: *mut Object, _nav: *mut Object) {
                 unsafe {
+                    super::orbi_host::quick_reload();
                     force_transparent(wv);
                 }
             }
@@ -3235,8 +3243,15 @@ mod native_overlay {
             let mut decl = ClassDecl::new("JarvisOverlayMsgHandler", sup).unwrap();
             extern "C" fn on_msg(_: &Object, _: Sel, _ctrl: *mut Object, msg: *mut Object) {
                 unsafe {
+                    let frame: *mut Object = msg_send![msg, frameInfo];
+                    let main: BOOL = msg_send![frame, isMainFrame];
+                    let view: *mut Object = msg_send![msg, webView];
+                    if main != YES || view as usize != WEBVIEW_PTR.load(Ordering::SeqCst) {
+                        return;
+                    }
                     let body: *mut Object = msg_send![msg, body];
-                    if body.is_null() {
+                    let string: BOOL = msg_send![body, isKindOfClass: class!(NSString)];
+                    if string != YES {
                         return;
                     }
                     let c: *const std::os::raw::c_char = msg_send![body, UTF8String];
@@ -3244,7 +3259,20 @@ mod native_overlay {
                         return;
                     }
                     if let Ok(s) = std::ffi::CStr::from_ptr(c).to_str() {
-                        if s == "hide" {
+                        let name: *mut Object = msg_send![msg, name];
+                        let status: BOOL = msg_send![name, isEqualToString: nsstring("orbi")];
+                        if status == YES {
+                            let origin: *mut Object = msg_send![frame, securityOrigin];
+                            let host: *mut Object = msg_send![origin, host];
+                            let scheme: *mut Object = msg_send![origin, protocol];
+                            let port: isize = msg_send![origin, port];
+                            let local: BOOL =
+                                msg_send![host, isEqualToString: nsstring("127.0.0.1")];
+                            let http: BOOL = msg_send![scheme, isEqualToString: nsstring("http")];
+                            if local == YES && http == YES && port == super::JARVIS_PORT as isize {
+                                super::orbi_host::quick(s);
+                            }
+                        } else if s == "hide" {
                             hide();
                         } else if let Some(json) = s.strip_prefix("save:") {
                             save_conversation(json);
@@ -3307,12 +3335,18 @@ mod native_overlay {
             addScriptMessageHandler: handler
             name: nsstring("overlay")
         ];
+        if super::orbi_host::available() {
+            let _: () = msg_send![uc, addScriptMessageHandler: handler name: nsstring("orbi")];
+        }
+        let _: () = msg_send![handler, release];
 
         let wv: *mut Object = msg_send![class!(WKWebView), alloc];
         let wv: *mut Object = msg_send![wv,
             initWithFrame: frame
             configuration: cfg
         ];
+
+        let _: () = msg_send![cfg, release];
 
         // ---- Make the webview fully transparent ----
         force_transparent(wv);
@@ -3345,6 +3379,30 @@ mod native_overlay {
         PANEL_PTR.store(panel as usize, Ordering::SeqCst);
     }
 
+    pub unsafe fn shutdown() {
+        let panel = PANEL_PTR.swap(0, Ordering::SeqCst) as *mut Object;
+        let web = WEBVIEW_PTR.swap(0, Ordering::SeqCst) as *mut Object;
+        if panel.is_null() || web.is_null() {
+            return;
+        }
+        let nil: *mut Object = std::ptr::null_mut();
+        let _: () = msg_send![panel, orderOut: nil];
+        let cfg: *mut Object = msg_send![web, configuration];
+        let controller: *mut Object = msg_send![cfg, userContentController];
+        for name in ["orbi", "overlay"] {
+            let _: () = msg_send![controller, removeScriptMessageHandlerForName: nsstring(name)];
+        }
+        let delegate: *mut Object = msg_send![web, navigationDelegate];
+        let _: () = msg_send![web, setNavigationDelegate: nil];
+        let _: () = msg_send![web, stopLoading];
+        let previous = PREV_APP.swap(0, Ordering::SeqCst) as *mut Object;
+        for obj in [previous, delegate, web, panel] {
+            if !obj.is_null() {
+                let _: () = msg_send![obj, release];
+            }
+        }
+    }
+
     pub unsafe fn toggle() {
         let ptr = PANEL_PTR.load(Ordering::SeqCst);
         if ptr == 0 {
@@ -3365,6 +3423,11 @@ mod native_overlay {
             return;
         }
         let panel = ptr as *mut Object;
+
+        if let Some((x, y)) = super::orbi_panel::adjacent() {
+            let origin = CGPoint { x, y };
+            let _: () = msg_send![panel, setFrameOrigin: origin];
+        }
 
         // Re-apply transparency every time (the webview can reset it)
         let wv_ptr = WEBVIEW_PTR.load(Ordering::SeqCst);
@@ -3506,7 +3569,25 @@ pub fn run() {
     let boot_backend_ref = backend.clone();
     let boot_status_ref = status.clone();
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .on_page_load(|webview, payload| {
+            if webview.label() == "main"
+                && payload.event() == tauri::webview::PageLoadEvent::Started
+            {
+                on_main_thread(orbi_host::reload);
+            }
+        })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == "main" && orbi_host::enabled() {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        });
+    builder
         .manage(backend.clone())
         .manage(status.clone())
         .plugin(tauri_plugin_notification::init())
@@ -3521,6 +3602,8 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(window) = app.get_webview_window("main") {
+                let _ = window.show();
+                let _ = window.unminimize();
                 let _ = window.set_focus();
             }
         }))
@@ -3532,8 +3615,18 @@ pub fn run() {
                 .build(app)?;
             let quit = MenuItemBuilder::with_id("quit", "Quit OpenJarvis").build(app)?;
 
-            let menu = MenuBuilder::new(app)
-                .item(&show)
+            let menu = MenuBuilder::new(app).item(&show);
+            #[cfg(target_os = "macos")]
+            let menu = if orbi_host::install(app.handle()) {
+                menu.item(&MenuItemBuilder::with_id("orbi-toggle", "Show / Hide Orbi").build(app)?)
+                    .item(
+                        &MenuItemBuilder::with_id("orbi-reset", "Reset Orbi Position")
+                            .build(app)?,
+                    )
+            } else {
+                menu
+            };
+            let menu = menu
                 .separator()
                 .item(&health)
                 .separator()
@@ -3555,6 +3648,10 @@ pub fn run() {
                             }
                         }
                     }
+                    #[cfg(target_os = "macos")]
+                    "orbi-toggle" => on_main_thread(|| orbi_host::tray(false)),
+                    #[cfg(target_os = "macos")]
+                    "orbi-reset" => on_main_thread(|| orbi_host::tray(true)),
                     "quit" => {
                         app.exit(0);
                     }
@@ -3626,11 +3723,24 @@ pub fn run() {
             toggle_overlay,
             hide_overlay,
             get_overlay_conversation,
+            #[cfg(target_os = "macos")]
+            orbi_host::orbi_available,
+            #[cfg(target_os = "macos")]
+            orbi_host::configure_orbi,
+            #[cfg(target_os = "macos")]
+            orbi_host::orbi_status,
         ])
         .build(tauri::generate_context!())
         .expect("error while building OpenJarvis Desktop")
         .run(move |_app, event| {
             if let tauri::RunEvent::ExitRequested { .. } = event {
+                #[cfg(target_os = "macos")]
+                {
+                    orbi_host::shutdown();
+                    unsafe {
+                        native_overlay::shutdown();
+                    }
+                }
                 let b = backend.clone();
                 tauri::async_runtime::spawn(async move {
                     b.lock().await.stop_all().await;

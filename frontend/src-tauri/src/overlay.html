@@ -164,6 +164,21 @@ let streaming=false,abort=null,model='qwen3.5:4b';
 let convId='', convTitle='Overlay chat', convCreated=Date.now();
 let messages=[];
 
+// Separate status channel. No model, arguments, text or history in these facts.
+const producer=crypto.getRandomValues(new Uint32Array(1))[0]||1;
+let sequence=0,turn=0,phase='Idle',heartbeat;
+function report(){
+  const fact={version:1,instance:producer,seq:++sequence,turn,phase};
+  try{window.webkit.messageHandlers.orbi.postMessage(JSON.stringify(fact))}catch{}
+}
+function changePhase(next){
+  if(phase===next)return;
+  phase=next;
+  report();
+}
+window.addEventListener('pageshow',()=>{if(streaming)report()});
+window.addEventListener('focus',()=>{if(streaming)report()});
+
 function genId(){return Date.now().toString(36)+Math.random().toString(36).slice(2,8)}
 
 // Restore previous conversation
@@ -313,7 +328,7 @@ function save(){
   try{window.webkit.messageHandlers.overlay.postMessage('save:'+JSON.stringify(conv))}catch{}
 }
 
-input.addEventListener('input',()=>{sendBtn.disabled=!input.value.trim()||streaming});
+input.addEventListener('input',()=>{sendBtn.disabled=!streaming&&!input.value.trim()});
 input.addEventListener('keydown',e=>{
   if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}
 });
@@ -325,6 +340,7 @@ document.addEventListener('keydown',e=>{
 });
 sendBtn.addEventListener('click',()=>{if(streaming){abort&&abort.abort()}else send()});
 document.getElementById('new-btn').addEventListener('click',()=>{
+  if(streaming)return;
   convId=genId();convTitle='Overlay chat';convCreated=Date.now();
   messages=[];
   while(messagesEl.firstChild) messagesEl.removeChild(messagesEl.firstChild);
@@ -341,6 +357,20 @@ async function send(){
   bubble('user',text);scroll();save();
 
   streaming=true;abort=new AbortController();
+  turn++;
+  changePhase('Thinking');
+  if(window.webkit?.messageHandlers?.orbi)heartbeat=setInterval(report,5000);
+  modelSelect.disabled=true;
+  document.getElementById('new-btn').disabled=true;
+  const tools=new Map();
+  const retrieval=new Set(['web_search','memory_search','knowledge_search','search']);
+  let failed=false;
+  function activity(){
+    if(failed)return;
+    if([...tools.keys()].some(name=>retrieval.has(name)))changePhase('Searching');
+    else if(tools.size)changePhase('Working');
+    else changePhase(acc?'Writing':'Thinking');
+  }
   setHtml(sendBtn,STOP);sendBtn.disabled=false;
   const b=bubble('assistant','');
   // Show thinking dots until the first token arrives.
@@ -351,11 +381,12 @@ async function send(){
   const t0=Date.now();
   // Throttle markdown re-renders to ~30fps so tight streams don't
   // rebuild the DOM on every single token.
-  let pending=false;
+  let pending=false,finished=false;
   const render=()=>{
     if(pending)return;
     pending=true;
     requestAnimationFrame(()=>{
+      if(finished)return;
       pending=false;
       setHtml(b, md(acc)+CARET);
       scroll();
@@ -369,31 +400,49 @@ async function send(){
     });
     if(!r.ok)throw new Error(r.status);
     const reader=r.body.getReader(),dec=new TextDecoder();
-    let buf='';
-    for(;;){
+    let buf='',eventName='';
+    read: for(;;){
       const{done,value}=await reader.read();
       if(done)break;
       buf+=dec.decode(value,{stream:true});
       const lines=buf.split('\n');buf=lines.pop()||'';
       for(const ln of lines){
-        if(!ln.startsWith('data: '))continue;
-        const d=ln.slice(6);if(d==='[DONE]')break;
+        if(ln.startsWith('event:')){eventName=ln.slice(6).trim();continue}
+        if(!ln.trim()){eventName='';continue}
+        if(!ln.startsWith('data:'))continue;
+        const event=eventName;eventName='';
+        const d=ln.slice(5).trim();
+        if(d==='[DONE]')break read;
+        if(event==='error'){failed=true;changePhase('Failed')}
         try{
           const p=JSON.parse(d);
+          if(p.error||p.choices?.[0]?.finish_reason==='error'){failed=true;changePhase('Failed')}
+          if(event==='tool_call_start'||event==='tool_call_end'){
+            const count=(tools.get(p.tool)||0)+(event==='tool_call_start'?1:-1);
+            if(count>0)tools.set(p.tool,count);else tools.delete(p.tool);
+            activity();
+            continue;
+          }
           if(p.usage)usage=p.usage;
           if(p.complexity)complexity=p.complexity;
           const c=p.choices?.[0]?.delta?.content;
-          if(c){if(!ttft)ttft=Date.now()-t0;acc+=c;render()}
+          if(c){if(!ttft)ttft=Date.now()-t0;const first=!acc;acc+=c;if(first)activity();render()}
         }catch{}
       }
     }
   }catch(e){
     if(e.name!=='AbortError'){
+      failed=true;
       acc='Could not get a response. Is the backend running?';
       b.textContent=acc;
     }
   }finally{
+    finished=true;
+    clearInterval(heartbeat);
+    changePhase(failed?'Failed':'Idle');
     streaming=false;abort=null;
+    modelSelect.disabled=false;
+    document.getElementById('new-btn').disabled=false;
     setHtml(sendBtn,SEND);sendBtn.disabled=!input.value.trim();
     input.focus();
     // Final render without the caret.
