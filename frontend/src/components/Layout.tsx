@@ -1,3 +1,4 @@
+import { DesktopOrbi } from './Orbi/DesktopOrbi';
 import { useActivity, settleSuccess } from '../lib/orbi/activity';
 import { useEffect } from 'react';
 import { Outlet, useNavigate } from 'react-router';
@@ -38,6 +39,7 @@ export function Layout() {
       <div className="hud-backdrop" aria-hidden="true" />
       <SystemPulse apiReachable={apiReachable} />
       <ApprovalBell />
+      <DesktopOrbi />
 
       {/* Health check banner */}
       {apiReachable === false && (

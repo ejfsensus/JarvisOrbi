@@ -1,3 +1,5 @@
+import { useResting } from '../../lib/orbi/useResting';
+import { useDesktopOrbi } from './DesktopOrbi';
 import { useEffect, useState } from 'react';
 import { CircleAlert, Mic, Settings, WifiOff } from 'lucide-react';
 import { useNavigate } from 'react-router';
@@ -5,26 +7,6 @@ import { phaseFor, settleSuccess, useActivity, type Phase } from '../../lib/orbi
 import { useAppStore } from '../../lib/store';
 import { useTtsStore } from '../../lib/tts';
 import { Player } from './Player';
-
-function useResting(idle: boolean) {
-  const [resting, setResting] = useState(false);
-  useEffect(() => {
-    let timeout: ReturnType<typeof setTimeout>;
-    const engage = () => {
-      clearTimeout(timeout);
-      setResting(false);
-      if (idle) timeout = setTimeout(() => setResting(true), 90000);
-    };
-    engage();
-    const events = ['pointerdown', 'keydown', 'focus', 'wheel'];
-    events.forEach((name) => window.addEventListener(name, engage, { passive: true }));
-    return () => {
-      clearTimeout(timeout);
-      events.forEach((name) => window.removeEventListener(name, engage));
-    };
-  }, [idle]);
-  return resting;
-}
 
 function useVisualPhase(phase: Phase, id?: string) {
   const [visual, setVisual] = useState({ phase, id });
@@ -44,6 +26,7 @@ function useVisualPhase(phase: Phase, id?: string) {
 export function ChatOrbi({ empty }: { empty: boolean }) {
   const navigate = useNavigate();
   const activity = useActivity();
+  const quick = useDesktopOrbi((s) => s.quick);
   const chat = useAppStore((s) => s.activeId);
   const paused = useAppStore((s) => s.settings.orbiPaused);
   const model = useAppStore((s) => s.selectedModel);
@@ -84,6 +67,7 @@ export function ChatOrbi({ empty }: { empty: boolean }) {
       <div className="flex items-center gap-2 text-xs font-medium" style={{ color: 'var(--color-text-secondary)' }}>
         {Icon && <Icon size={14} aria-hidden="true" />}
         <span>{phase}</span>
+        {quick && <span className="rounded-full bg-[var(--color-accent-subtle)] px-2 py-1">Quick chat active</span>}
         {problem && <button type="button" className="underline cursor-pointer"
           onClick={() => navigate('/settings')}>Settings</button>}
       </div>

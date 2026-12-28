@@ -1,3 +1,4 @@
+import { PanelSettings } from '../components/Orbi/DesktopOrbi';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Palette,
@@ -514,6 +515,7 @@ export function SettingsPage() {
                 checked={settings.orbiPaused}
                 onChange={(e) => { updateSettings({ orbiPaused: e.target.checked }); showSaved(); }} />
             </SettingRow>
+            <PanelSettings />
             <SettingRow label="Font size">
               <select
                 value={settings.fontSize}

@@ -107,6 +107,10 @@ interface Settings {
   maxTokens: number;
   orbiChat: boolean;
   orbiPaused: boolean;
+  orbiPanel: boolean;
+  orbiHidden: boolean;
+  orbiSize: number;
+  orbiSpaces: boolean;
   speechEnabled: boolean;
   voiceOutputEnabled: boolean;
   voiceAutoplay: boolean;
@@ -126,6 +130,10 @@ function loadSettings(): Settings {
     maxTokens: 4096,
     orbiChat: false,
     orbiPaused: false,
+    orbiPanel: false,
+    orbiHidden: false,
+    orbiSize: 96,
+    orbiSpaces: false,
     speechEnabled: false,
     voiceOutputEnabled: false,
     voiceAutoplay: false,
@@ -191,7 +199,7 @@ interface AppState {
 
   // Actions: conversations
   loadConversations: () => void;
-  importOverlayConversation: () => Promise<void>;
+  importOverlayConversation: () => Promise<string | undefined>;
   createConversation: (model?: string) => string;
   selectConversation: (id: string) => void;
   deleteConversation: (id: string) => void;
@@ -328,7 +336,7 @@ export const useAppStore = create<AppState>((set, get) => {
         const store = loadConversations();
         const existing = store.conversations[overlay.id];
         // Only update if the overlay has newer/more messages
-        if (existing && existing.messages.length >= overlay.messages.length) return;
+        if (existing && existing.messages.length >= overlay.messages.length) return overlay.id;
         // Track first use of overlay for this conversation
         if (!existing) {
           import('../lib/analytics').then(({ track }) => {
@@ -349,6 +357,7 @@ export const useAppStore = create<AppState>((set, get) => {
             (a, b) => b.updatedAt - a.updatedAt,
           ),
         });
+        return overlay.id;
       } catch {
         // Overlay command unavailable (non-Tauri or no overlay data)
       }
