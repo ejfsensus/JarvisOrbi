@@ -1,3 +1,4 @@
+import { beginTurn, settleSuccess, toolFact, useActivity } from '../../lib/orbi/activity';
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { Send, Square, Paperclip, Search } from 'lucide-react';
 import { toast } from 'sonner';
@@ -112,18 +113,33 @@ export function InputArea() {
     stopRecording,
   } = useSpeech();
 
+  useEffect(() => {
+    useActivity.setState({ speech: speechState });
+    if (speechState !== 'idle') settleSuccess();
+  }, [speechState]);
+
+  useEffect(() => () => {
+    useActivity.setState({ speech: 'idle' });
+    settleSuccess();
+    if (!abortRef.current) return;
+    abortRef.current.abort();
+    abortRef.current = null;
+    if (timerRef.current) clearInterval(timerRef.current);
+    resetStream();
+  }, [resetStream]);
+
   // Abort in-flight stream when the user switches models mid-generation.
   // This prevents errors from trying to continue a stream with a stale model.
   const prevModelRef = useRef(selectedModel);
   useEffect(() => {
-    if (prevModelRef.current !== selectedModel && streamState.isStreaming) {
+    if (prevModelRef.current !== selectedModel) {
+      useActivity.setState({ turn: null });
       abortRef.current?.abort();
       if (timerRef.current) {
         clearInterval(timerRef.current);
         timerRef.current = null;
       }
       resetStream();
-      abortRef.current = null;
     }
     prevModelRef.current = selectedModel;
   }, [selectedModel, streamState.isStreaming, resetStream]);
@@ -174,7 +190,7 @@ export function InputArea() {
 
   const sendMessage = useCallback(async () => {
     const content = input.trim();
-    if (!content || streamState.isStreaming) return;
+    if (!content || streamState.isStreaming || speechState !== 'idle' || useAppStore.getState().streamState.isStreaming) return;
     if (!selectedModel) {
       toast.error('Pick a model first (⌘K)');
       return;
@@ -220,6 +236,10 @@ export function InputArea() {
 
     const controller = new AbortController();
     abortRef.current = controller;
+    const publish = beginTurn(assistantMsg.id, convId, controller.signal);
+    let researchDone = false;
+    const ownsStream = () => abortRef.current === controller;
+    const live = () => ownsStream() && !controller.signal.aborted;
 
     let accumulatedContent = '';
     let usage: TokenUsage | undefined;
@@ -258,7 +278,9 @@ export function InputArea() {
           selectedModel,
           controller.signal,
         )) {
+          if (!live()) break;
           if (ev.type === 'search_call') {
+            publish('search');
             const trace: ResearchSearchTrace = {
               id: generateId(),
               query: ev.arguments?.query ?? '',
@@ -287,6 +309,7 @@ export function InputArea() {
           } else if (ev.type === 'search_result') {
             const pending = [...researchTraces].reverse().find((t) => t.status === 'pending');
             if (pending) {
+              publish('result');
               pending.status = 'complete';
               pending.numHits = ev.num_hits;
               pending.topTitles = ev.top_titles;
@@ -310,6 +333,7 @@ export function InputArea() {
             );
           } else if (ev.type === 'synthesis') {
             if (!ttftMs) ttftMs = Date.now() - startTime;
+            if (!accumulatedContent.trim() && ev.text.trim()) publish('output');
             accumulatedContent += ev.text;
             setStreamState({ content: accumulatedContent, phase: '' });
             const now = Date.now();
@@ -335,6 +359,7 @@ export function InputArea() {
               duration_s: ev.duration_s,
             });
           } else if (ev.type === 'error') {
+            publish('failure');
             // Backend setup/worker failure (Ollama down, planner model
             // missing, KnowledgeStore locked, etc.). Without surfacing the
             // message, the user sees only the generic "No response was
@@ -352,6 +377,7 @@ export function InputArea() {
             });
             toast.error(msg, { duration: 8000 });
           } else if (ev.type === 'done') {
+            researchDone = true;
             if (ev.usage) {
               usage = {
                 prompt_tokens: ev.usage.prompt_tokens ?? 0,
@@ -381,7 +407,9 @@ export function InputArea() {
         { model: selectedModel, messages: apiMessages, stream: true, temperature, max_tokens: maxTokens },
         controller.signal,
       )) {
+        if (!live()) break;
         const eventName = sseEvent.event;
+        if (eventName === 'error') publish('failure');
 
         if (eventName === 'agent_turn_start') {
           setStreamState({ phase: 'Agent thinking...' });
@@ -400,6 +428,7 @@ export function InputArea() {
               arguments: serializeToolCallArguments(data.arguments),
               status: 'running',
             };
+            publish(toolFact(tc.tool, true));
             toolCalls.push(tc);
             setStreamState({
               phase: `Calling ${data.tool}...`,
@@ -418,6 +447,7 @@ export function InputArea() {
               (t) => t.tool === data.tool && t.status === 'running',
             );
             if (tc) {
+              publish(toolFact(tc.tool, false));
               tc.status = data.success ? 'success' : 'error';
               tc.latency = data.latency;
               tc.result = data.result;
@@ -431,6 +461,7 @@ export function InputArea() {
         } else {
           try {
             const data = JSON.parse(sseEvent.data);
+            if (data.error || data.choices?.[0]?.finish_reason === 'error') publish('failure');
             const delta = data.choices?.[0]?.delta;
             if (data.usage) usage = data.usage;
             if (data.complexity) complexity = data.complexity;
@@ -438,6 +469,7 @@ export function InputArea() {
             routedEngine = engineFromCompletionChunk(data) ?? routedEngine;
             if (delta?.content) {
               if (!ttftMs) ttftMs = Date.now() - startTime;
+              if (!accumulatedContent && delta.content) publish('output');
               accumulatedContent += delta.content;
               setStreamState({ content: accumulatedContent, phase: '' });
 
@@ -457,10 +489,13 @@ export function InputArea() {
       }
       }
     } catch (err: any) {
-      if (err.name === 'AbortError') {
+      if (!ownsStream()) return;
+      if (err.name === 'AbortError' || controller.signal.aborted) {
+        publish('cancel');
         // User cancelled or model switch — keep whatever was accumulated
         if (!accumulatedContent) accumulatedContent = '(Generation stopped)';
       } else {
+        publish('failure');
         const errMsg = err?.message || String(err);
         accumulatedContent =
           accumulatedContent || `Error: ${errMsg}`;
@@ -473,6 +508,11 @@ export function InputArea() {
       // numbers don't get stuck on the last sample.
       useAppStore.getState().setLiveEnergy(null);
     } finally {
+      clearInterval(timer);
+      // A cancelled stream may unwind after its replacement has already started.
+      if (!ownsStream()) return;
+      const foreground = useAppStore.getState().activeId === convId && !document.hidden;
+      publish(controller.signal.aborted ? 'cancel' : researchDone && foreground ? 'researchDone' : 'end');
       if (!accumulatedContent) {
         accumulatedContent = 'No response was generated. Please try again.';
       }
@@ -533,6 +573,7 @@ export function InputArea() {
     }
   }, [
     input,
+    speechState,
     activeId,
     selectedModel,
     streamState.isStreaming,
@@ -596,6 +637,7 @@ export function InputArea() {
         }}
       >
         <textarea
+          id="chat-composer"
           ref={textareaRef}
           value={input}
           onChange={(e) => setInput(e.target.value)}
@@ -625,7 +667,7 @@ export function InputArea() {
             />
             <button
               onClick={sendMessage}
-              disabled={streamState.isStreaming || !input.trim() || modelLoading || !selectedModel}
+              disabled={speechState !== 'idle' || streamState.isStreaming || !input.trim() || modelLoading || !selectedModel}
               title={selectedModel ? 'Send message' : 'Pick a model first (⌘K)'}
               className="p-2 rounded-xl transition-colors shrink-0 cursor-pointer disabled:opacity-30 disabled:cursor-default"
               style={{

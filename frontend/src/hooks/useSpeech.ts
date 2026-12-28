@@ -11,6 +11,30 @@ export function useSpeech() {
   const chunksRef = useRef<Blob[]>([]);
   const streamRef = useRef<MediaStream | null>(null);
 
+  const generation = useRef(0);
+  const busy = useRef(false);
+
+  const release = useCallback(() => {
+    const recorder = mediaRecorderRef.current;
+    mediaRecorderRef.current = null;
+    if (recorder) {
+      recorder.ondataavailable = recorder.onstop = recorder.onerror = null;
+      if (recorder.state !== 'inactive') recorder.stop();
+    }
+    streamRef.current?.getTracks().forEach((track) => {
+      track.onended = null;
+      track.stop();
+    });
+    streamRef.current = null;
+    chunksRef.current = [];
+    busy.current = false;
+  }, []);
+
+  useEffect(() => () => {
+    generation.current++;
+    release();
+  }, [release]);
+
   // Check if speech backend is available on mount
   useEffect(() => {
     fetchSpeechHealth()
@@ -19,6 +43,7 @@ export function useSpeech() {
   }, []);
 
   const startRecording = useCallback(async (): Promise<void> => {
+    if (busy.current) return;
     setError(null);
 
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -26,8 +51,14 @@ export function useSpeech() {
       return;
     }
 
+    const mine = ++generation.current;
+    busy.current = true;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (generation.current !== mine) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
       streamRef.current = stream;
 
       const recorder = new MediaRecorder(stream);
@@ -37,14 +68,24 @@ export function useSpeech() {
         if (e.data.size > 0) chunksRef.current.push(e.data);
       };
 
+      const lost = () => {
+        if (mine !== generation.current || recorder !== mediaRecorderRef.current) return;
+        release();
+        setError('Microphone disconnected');
+        setState('idle');
+      };
+      recorder.onstop = recorder.onerror = lost;
+      stream.getTracks().forEach((track) => { track.onended = lost; });
       recorder.start();
       mediaRecorderRef.current = recorder;
       setState('recording');
     } catch (err) {
+      if (mine !== generation.current) return;
+      release();
       setError('Microphone access denied');
       setState('idle');
     }
-  }, []);
+  }, [release]);
 
   const stopRecording = useCallback(async (): Promise<string> => {
     return new Promise((resolve, reject) => {
@@ -54,21 +95,22 @@ export function useSpeech() {
         return;
       }
 
+      const mine = generation.current;
       recorder.onstop = async () => {
-        setState('transcribing');
-
-        // Stop all audio tracks
-        streamRef.current?.getTracks().forEach((track) => track.stop());
-        streamRef.current = null;
+        mediaRecorderRef.current = null;
 
         const blob = new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' });
         chunksRef.current = [];
 
         try {
           const result = await transcribeAudio(blob);
+          if (mine !== generation.current) return resolve('');
+          busy.current = false;
           setState('idle');
           resolve(result.text);
         } catch (err) {
+          if (mine !== generation.current) return resolve('');
+          busy.current = false;
           setState('idle');
           const msg = err instanceof Error ? err.message : 'Transcription failed';
           setError(msg);
@@ -76,7 +118,14 @@ export function useSpeech() {
         }
       };
 
+      recorder.onerror = null;
       recorder.stop();
+      streamRef.current?.getTracks().forEach((track) => {
+        track.onended = null;
+        track.stop();
+      });
+      streamRef.current = null;
+      setState('transcribing');
     });
   }, []);
 

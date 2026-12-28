@@ -29,6 +29,7 @@ export async function* streamChat(
   const reader = response.body!.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
+  let currentEvent: string | undefined;
 
   try {
     while (true) {
@@ -39,13 +40,11 @@ export async function* streamChat(
       const lines = buffer.split('\n');
       buffer = lines.pop() || '';
 
-      let currentEvent: string | undefined;
-
       for (const line of lines) {
-        if (line.startsWith('event: ')) {
-          currentEvent = line.slice(7).trim();
-        } else if (line.startsWith('data: ')) {
-          const data = line.slice(6);
+        if (line.startsWith('event:')) {
+          currentEvent = line.slice(6).trim();
+        } else if (line.startsWith('data:')) {
+          const data = line.slice(5).trim();
           if (data === '[DONE]') return;
           yield { event: currentEvent, data };
           currentEvent = undefined;
@@ -92,8 +91,8 @@ export async function* streamResearch(
       buffer = lines.pop() || '';
 
       for (const line of lines) {
-        if (!line.startsWith('data: ')) continue;
-        const data = line.slice(6);
+        if (!line.startsWith('data:')) continue;
+        const data = line.slice(5).trim();
         if (data === '[DONE]') return;
         try {
           const parsed = JSON.parse(data) as ResearchEvent;
