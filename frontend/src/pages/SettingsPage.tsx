@@ -502,6 +502,18 @@ export function SettingsPage() {
                 })}
               </div>
             </SettingRow>
+            <SettingRow label="Orbi in chat" description="Show a glass orb that reflects chat and voice activity.">
+              <input type="checkbox" role="switch" aria-label="Orbi in chat"
+                className="size-5 cursor-pointer accent-[var(--color-accent)]"
+                checked={settings.orbiChat}
+                onChange={(e) => { updateSettings({ orbiChat: e.target.checked }); showSaved(); }} />
+            </SettingRow>
+            <SettingRow label="Pause Orbi motion" description="Use still images. System Reduce Motion is always respected.">
+              <input type="checkbox" role="switch" aria-label="Pause Orbi motion"
+                className="size-5 cursor-pointer accent-[var(--color-accent)]"
+                checked={settings.orbiPaused}
+                onChange={(e) => { updateSettings({ orbiPaused: e.target.checked }); showSaved(); }} />
+            </SettingRow>
             <SettingRow label="Font size">
               <select
                 value={settings.fontSize}

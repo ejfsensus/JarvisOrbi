@@ -105,6 +105,8 @@ interface Settings {
   defaultAgent: string;
   temperature: number;
   maxTokens: number;
+  orbiChat: boolean;
+  orbiPaused: boolean;
   speechEnabled: boolean;
   voiceOutputEnabled: boolean;
   voiceAutoplay: boolean;
@@ -122,6 +124,8 @@ function loadSettings(): Settings {
     defaultAgent: '',
     temperature: 0.7,
     maxTokens: 4096,
+    orbiChat: false,
+    orbiPaused: false,
     speechEnabled: false,
     voiceOutputEnabled: false,
     voiceAutoplay: false,

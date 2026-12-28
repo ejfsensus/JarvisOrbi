@@ -1,3 +1,4 @@
+import { ChatOrbi } from '../Orbi/ChatOrbi';
 import { useRef, useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router';
 import { MessageBubble } from './MessageBubble';
@@ -128,14 +129,15 @@ export function ChatArea() {
     }
   };
 
+  const orbi = useAppStore((s) => s.settings.orbiChat);
   const isEmpty = messages.length === 0 && !isCurrentChatStreaming;
 
   const PanelIcon = systemPanelOpen ? PanelRightClose : PanelRightOpen;
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="relative flex flex-col h-full">
       {/* Toggle bar */}
-      <div className="flex items-center justify-end px-3 py-1.5 shrink-0">
+      <div className={orbi && !isEmpty ? 'absolute right-0 top-1.5 z-10 px-3 py-1.5' : 'flex items-center justify-end px-3 py-1.5 shrink-0'}>
         <button
           onClick={toggleSystemPanel}
           className="p-1.5 rounded-md transition-colors cursor-pointer"
@@ -149,7 +151,7 @@ export function ChatArea() {
       {/* Data sources banner */}
       {hasConnectedSources === false && !bannerDismissed && (
         <div
-          className="mx-4 mb-2 flex items-center gap-3 px-4 py-3 rounded-lg text-sm shrink-0"
+          className={`mx-4 mb-2 flex items-center gap-3 px-4 py-3 rounded-lg text-sm shrink-0 ${orbi && !isEmpty ? 'order-1' : ''}`}
           style={{
             background: 'var(--color-accent-subtle)',
             border: '1px solid var(--color-border)',
@@ -175,19 +177,16 @@ export function ChatArea() {
           </button>
         </div>
       )}
-      <div
-        ref={listRef}
-        onScroll={handleScroll}
-        className="flex-1 overflow-y-auto"
-      >
-        {isEmpty ? (
-          <div className="flex flex-col items-center justify-center h-full px-4">
-            <div
+      <div className={isEmpty ? 'flex-1 overflow-y-auto flex flex-col items-center px-4' : 'shrink-0'}>
+        {orbi && <ChatOrbi empty={isEmpty} />}
+        {isEmpty && (
+          <div className={`flex flex-col items-center mb-auto ${orbi ? '' : 'mt-auto'}`}>
+            {!orbi && <div
               className="w-12 h-12 rounded-2xl flex items-center justify-center mb-4"
               style={{ background: 'var(--color-accent-subtle)', color: 'var(--color-accent)' }}
             >
               <Sparkles size={24} />
-            </div>
+            </div>}
             <h2 className="text-xl font-semibold mb-2" style={{ color: 'var(--color-text)' }}>
               {getGreeting()}
             </h2>
@@ -227,7 +226,10 @@ export function ChatArea() {
               </button>
             </div>
           </div>
-        ) : (
+        )}
+      </div>
+      <div ref={listRef} onScroll={handleScroll} className={isEmpty ? 'hidden' : 'order-2 flex-1 overflow-y-auto'}>
+        {!isEmpty && (
           <div className="max-w-[var(--chat-max-width)] mx-auto px-4 py-6">
             {messages.map((msg, i) => {
               const isLastAssistant =
@@ -255,7 +257,7 @@ export function ChatArea() {
           </div>
         )}
       </div>
-      <InputArea />
+      <div className="order-3"><InputArea /></div>
     </div>
   );
 }

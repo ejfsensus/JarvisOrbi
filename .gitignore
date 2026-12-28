@@ -131,3 +131,6 @@ learning.db
 minion_logs/
 *.oj-debug.json
 oj-debug.*.json
+
+# Vite stages only the Compact Orbi runtime here.
+/frontend/public/orbi/v1/

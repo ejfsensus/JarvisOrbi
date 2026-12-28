@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useActivity, settleSuccess } from '../lib/orbi/activity';
+import { useEffect } from 'react';
 import { Outlet, useNavigate } from 'react-router';
 import { ApprovalBell } from './ApprovalBell';
 import { Sidebar } from './Sidebar/Sidebar';
@@ -8,15 +9,23 @@ import { checkHealth } from '../lib/api';
 
 export function Layout() {
   const sidebarOpen = useAppStore((s) => s.sidebarOpen);
-  const [apiReachable, setApiReachable] = useState<boolean | null>(null);
+  const apiReachable = useActivity((s) => s.reachable);
 
   useEffect(() => {
-    const check = () => checkHealth().then(setApiReachable);
+    let generation = 0;
+    const check = async () => {
+      const mine = ++generation;
+      const reachable = await checkHealth();
+      if (mine !== generation) return;
+      if (!reachable) settleSuccess();
+      useActivity.setState({ reachable });
+    };
     check();
     const interval = setInterval(check, 30000);
     const onFocus = () => check();
     window.addEventListener('focus', onFocus);
     return () => {
+      generation++;
       clearInterval(interval);
       window.removeEventListener('focus', onFocus);
     };

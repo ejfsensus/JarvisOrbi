@@ -1,4 +1,5 @@
 import path from 'path';
+import { copyFileSync, mkdirSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
@@ -20,6 +21,24 @@ export default defineConfig({
     },
   },
   plugins: [
+    {
+      name: 'orbi-compact',
+      // Public assets retain their relative paths and support Vite's range
+      // middleware. Never copy the demo, Studio edition or thumbnails.
+      config() {
+        if (process.env.VITEST) return;
+        const source = path.resolve(import.meta.dirname, '../assets/orbi/Compact/orbi');
+        const target = path.resolve(import.meta.dirname, 'public/orbi/v1');
+        mkdirSync(path.join(target, 'media'), { recursive: true });
+        const stage = (file: string) => copyFileSync(path.join(source, file), path.join(target, file));
+        stage('orbi.js');
+        for (const clip of ['idle', 'resting', 'thinking', 'working', 'listening',
+          'searching', 'composing', 'success', 'dreaming']) {
+          stage('media/' + clip + '.mp4');
+          stage('media/' + clip + '.webp');
+        }
+      },
+    },
     react(),
     tailwindcss(),
     VitePWA({
@@ -37,8 +56,9 @@ export default defineConfig({
         ],
       },
       workbox: {
+        globIgnores: ['orbi/**'],
         globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
-        navigateFallbackDenylist: [/^\/v1\//, /^\/health/, /^\/dashboard/, /^\/api\//],
+        navigateFallbackDenylist: [/^\/orbi\//, /^\/v1\//, /^\/health/, /^\/dashboard/, /^\/api\//],
       },
     }),
   ],
