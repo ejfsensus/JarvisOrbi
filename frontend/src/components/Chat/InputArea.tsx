@@ -123,6 +123,10 @@ export function InputArea() {
     settleSuccess();
     if (!abortRef.current) return;
     abortRef.current.abort();
+    const { streamState, updateLastAssistant } = useAppStore.getState();
+    if (streamState.conversationId) {
+      updateLastAssistant(streamState.conversationId, streamState.content || '(Generation stopped)');
+    }
     abortRef.current = null;
     if (timerRef.current) clearInterval(timerRef.current);
     resetStream();
@@ -144,7 +148,7 @@ export function InputArea() {
     prevModelRef.current = selectedModel;
   }, [selectedModel, streamState.isStreaming, resetStream]);
 
-  const micDisabled = !speechEnabled || !speechAvailable || streamState.isStreaming;
+  const micDisabled = speechState !== 'recording' && (!speechEnabled || !speechAvailable || streamState.isStreaming);
   const micReason: 'not-enabled' | 'no-backend' | 'streaming' | undefined =
     !speechEnabled ? 'not-enabled'
     : !speechAvailable ? 'no-backend'
@@ -237,6 +241,13 @@ export function InputArea() {
     const controller = new AbortController();
     abortRef.current = controller;
     const publish = beginTurn(assistantMsg.id, convId, controller.signal);
+    let hasOutput = false;
+    const observeOutput = (text: string) => {
+      if (!hasOutput && text.trim()) {
+        hasOutput = true;
+        publish('output');
+      }
+    };
     let researchDone = false;
     const ownsStream = () => abortRef.current === controller;
     const live = () => ownsStream() && !controller.signal.aborted;
@@ -333,7 +344,7 @@ export function InputArea() {
             );
           } else if (ev.type === 'synthesis') {
             if (!ttftMs) ttftMs = Date.now() - startTime;
-            if (!accumulatedContent.trim() && ev.text.trim()) publish('output');
+            observeOutput(ev.text);
             accumulatedContent += ev.text;
             setStreamState({ content: accumulatedContent, phase: '' });
             const now = Date.now();
@@ -469,7 +480,7 @@ export function InputArea() {
             routedEngine = engineFromCompletionChunk(data) ?? routedEngine;
             if (delta?.content) {
               if (!ttftMs) ttftMs = Date.now() - startTime;
-              if (!accumulatedContent && delta.content) publish('output');
+              observeOutput(delta.content);
               accumulatedContent += delta.content;
               setStreamState({ content: accumulatedContent, phase: '' });
 

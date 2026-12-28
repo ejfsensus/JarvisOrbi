@@ -1,7 +1,7 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { transcribeAudio, fetchSpeechHealth } from '../lib/api';
 
-export type SpeechState = 'idle' | 'recording' | 'transcribing';
+export type SpeechState = 'idle' | 'requesting' | 'recording' | 'transcribing';
 
 export function useSpeech() {
   const [state, setState] = useState<SpeechState>('idle');
@@ -53,6 +53,7 @@ export function useSpeech() {
 
     const mine = ++generation.current;
     busy.current = true;
+    setState('requesting');
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       if (generation.current !== mine) {

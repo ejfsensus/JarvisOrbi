@@ -24,7 +24,7 @@ export function MicButton({ state, onClick, disabled, reason }: MicButtonProps) 
               ? 'Transcribing...'
               : 'Voice input';
 
-  const isInactive = disabled || state === 'transcribing';
+  const isInactive = disabled || state === 'transcribing' || state === 'requesting';
 
   return (
     <div

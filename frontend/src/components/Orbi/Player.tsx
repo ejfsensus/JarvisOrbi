@@ -82,8 +82,8 @@ export function Player({ phase, paused }: { phase: Phase; paused: boolean }) {
     const fail = () => setBroken(clip);
     const timeout = setTimeout(() => {
       const player = root.firstElementChild;
-      if (!player?.hasAttribute('data-playing') &&
-          !player?.shadowRoot?.querySelector('video:last-child')?.hasAttribute('data-ready')) fail();
+      const video = player?.shadowRoot?.querySelector<HTMLVideoElement>('video:last-child');
+      if (!player?.hasAttribute('data-playing') && !video?.ended) fail();
     }, 5500);
     root.addEventListener('orberror', fail);
     if (root.firstElementChild) setClip(root.firstElementChild as HTMLElement, clip);

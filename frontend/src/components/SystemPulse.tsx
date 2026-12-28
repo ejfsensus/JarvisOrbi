@@ -20,6 +20,7 @@ const PULSE_CONFIG: Record<Exclude<PulseState, 'hidden'>, { color: string; anima
 };
 
 export function SystemPulse({ apiReachable }: { apiReachable: boolean | null }) {
+  const orbi = useAppStore((s) => s.settings.orbiChat);
   const isStreaming = useAppStore((s) => s.streamState.isStreaming);
   const [hasRunningAgent, setHasRunningAgent] = useState(false);
 
@@ -39,7 +40,7 @@ export function SystemPulse({ apiReachable }: { apiReachable: boolean | null }) 
 
   // Priority: agent-active > inferencing > idle
   let state: PulseState = 'idle';
-  if (isStreaming) state = 'inferencing';
+  if (isStreaming && !orbi) state = 'inferencing';
   if (hasRunningAgent) state = 'agent-active';
 
   const config = PULSE_CONFIG[state];

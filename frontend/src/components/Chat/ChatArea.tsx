@@ -243,7 +243,7 @@ export function ChatArea() {
               );
             })}
             {(() => {
-              if (!isCurrentChatStreaming || streamState.content !== '') return null;
+              if (orbi || !isCurrentChatStreaming || streamState.content !== '') return null;
               // For research messages the ResearchTimeline handles its own
               // pre-content loading state — suppress the generic dots.
               const last = messages[messages.length - 1];
