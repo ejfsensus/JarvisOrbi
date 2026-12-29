@@ -4,6 +4,8 @@ The [implementation plan](../assets/orbi/IMPLEMENTATION_PLAN.md) covers the full
 
 ## Chat
 
+See the [glass workspace review](../assets/orbi/GLASS_REVIEW.md) and [video prompts and PNG handoff](../assets/orbi/VIDEO_PROMPTS.md).
+
 After setup, open Settings → Appearance → Orbi in chat. The orb focuses the composer. Pause Orbi motion and system Reduce Motion each select still images. The existing mic button owns recording and the existing player owns speech. Only completed foreground research with actual output can trigger Success. A normal completion can carry an error in ordinary text, so chat returns quietly to Idle. Dreaming remains disabled pending a reliable background activity signal.
 
 From `frontend/`, use the Node and npm versions in package.json.

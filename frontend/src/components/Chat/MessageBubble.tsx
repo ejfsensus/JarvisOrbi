@@ -6,7 +6,9 @@ import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import 'katex/dist/katex.min.css';
 import { Copy, Check } from 'lucide-react';
+import { toast } from 'sonner';
 import { AudioPlayer } from './AudioPlayer';
+import { ToolActivity } from '../Orbi/ToolActivity';
 import { ToolCallCard } from './ToolCallCard';
 import { ResearchTimeline } from './ResearchTimeline';
 import { rehypeCitations } from '../../lib/rehype-citations';
@@ -18,6 +20,7 @@ import { stripThinkTags } from '../../lib/message-text';
 interface Props {
   message: ChatMessage;
   isLive?: boolean;
+  orbi?: boolean;
 }
 
 function getTextContent(node: any): string {
@@ -91,8 +94,13 @@ function CodeBlockPre({ children, ...props }: any) {
 function CopyMessageButton({ content }: { content: string }) {
   const [copied, setCopied] = useState(false);
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(content);
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(content);
+    } catch {
+      toast.error('Unable to copy. Select the message to copy it manually.');
+      return;
+    }
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -102,14 +110,14 @@ function CopyMessageButton({ content }: { content: string }) {
       onClick={handleCopy}
       className="p-1 rounded opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
       style={{ color: 'var(--color-text-tertiary)' }}
-      title="Copy message"
+      title={copied ? "Copied" : "Copy message"}
     >
       {copied ? <Check size={14} /> : <Copy size={14} />}
     </button>
   );
 }
 
-export function MessageBubble({ message, isLive = false }: Props) {
+export function MessageBubble({ message, isLive = false, orbi = false }: Props) {
   const isUser = message.role === 'user';
 
   const cleanContent = useMemo(() => stripThinkTags(message.content), [message.content]);
@@ -162,7 +170,8 @@ export function MessageBubble({ message, isLive = false }: Props) {
       )}
 
       {/* Tool calls */}
-      {message.toolCalls && message.toolCalls.length > 0 && (
+      {message.toolCalls && message.toolCalls.length > 0 && (orbi ?
+        <ToolActivity calls={message.toolCalls} live={isLive} /> :
         <div className="mb-3 flex flex-col gap-2">
           {message.toolCalls.map((tc) => (
             <ToolCallCard key={tc.id} toolCall={tc} />
@@ -190,8 +199,8 @@ export function MessageBubble({ message, isLive = false }: Props) {
       )}
 
       {/* Footer: copy + read aloud + x-ray */}
-      <div className="flex items-center gap-2 mt-1.5">
-        <CopyMessageButton content={cleanContent} />
+      <div className="orbi-message-actions flex items-center gap-2 mt-1.5">
+        {(!orbi || cleanContent) && <CopyMessageButton content={cleanContent} />}
         {!isUser && !isLive && (
           <SpeakMessageButton messageId={message.id} content={cleanContent} />
         )}

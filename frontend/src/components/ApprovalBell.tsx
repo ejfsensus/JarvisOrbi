@@ -43,13 +43,22 @@ export function ApprovalBell() {
 
   useEffect(() => {
     if (!open) return;
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setOpen(false);
+      containerRef.current?.querySelector('button')?.focus();
+    };
     const handler = (e: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
         setOpen(false);
       }
     };
     document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('mousedown', handler);
+      document.removeEventListener('keydown', escape);
+    };
   }, [open]);
 
   const handleApprove = async (id: string) => {
@@ -75,13 +84,14 @@ export function ApprovalBell() {
   const count = approvals.length;
 
   return (
-    <div ref={containerRef} className="fixed top-2 right-12 z-40">
+    <div ref={containerRef} className="orbi-approvals fixed top-2 right-12 z-40">
       {/* Bell trigger */}
       <button
         onClick={() => setOpen(o => !o)}
         className="relative p-2 rounded-lg transition-colors cursor-pointer"
         title="Agent approvals"
-        aria-label="Agent approvals"
+        aria-expanded={open}
+        aria-label={count ? `Agent approvals, ${count} pending` : 'Agent approvals'}
         style={{
           color: count > 0 ? 'var(--color-text)' : 'var(--color-text-secondary)',
           background: open
@@ -107,7 +117,7 @@ export function ApprovalBell() {
         <div
           className="absolute right-0 top-full mt-1 rounded-xl shadow-2xl overflow-hidden flex flex-col"
           style={{
-            width: '340px',
+            width: 'min(340px, calc(100vw - 64px))',
             maxHeight: '500px',
             background: 'var(--color-bg-secondary)',
             border: '1px solid var(--color-border)',
@@ -199,6 +209,7 @@ export function ApprovalBell() {
                       <button
                         className="flex items-center gap-1 text-[11px] mb-2 cursor-pointer"
                         style={{ color: 'var(--color-text-secondary)' }}
+                        aria-expanded={isExpanded}
                         onClick={() =>
                           setExpanded(e => ({ ...e, [action.id]: !e[action.id] }))
                         }

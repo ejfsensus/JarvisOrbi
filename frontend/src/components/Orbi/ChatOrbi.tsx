@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router';
 import { phaseFor, settleSuccess, useActivity, type Phase } from '../../lib/orbi/activity';
 import { useAppStore } from '../../lib/store';
 import { useTtsStore } from '../../lib/tts';
+import { Orbit } from './Orbit';
 import { Player } from './Player';
 
 function useVisualPhase(phase: Phase, id?: string) {
@@ -36,6 +37,9 @@ export function ChatOrbi({ empty }: { empty: boolean }) {
   const resting = useResting(current === 'Idle');
   const phase = current === 'Idle' && resting ? 'Resting' : current;
   const visual = useVisualPhase(phase, activity.turn?.chat === chat ? activity.turn.id : undefined);
+  const ownsTurn = activity.turn?.chat === chat && !activity.turn.terminal;
+  const count = phase === 'Searching' ? activity.turn?.searches : phase === 'Working' ? activity.turn?.tools : 0;
+  const elapsed = useAppStore((s) => ownsTurn ? Math.floor(s.streamState.elapsedMs / 1000) : 0);
   const [announcement, setAnnouncement] = useState('');
   const problem = phase === 'Offline' || phase === 'Failed' || phase === 'Setup';
   const Icon = phase === 'Offline' ? WifiOff : phase === 'Failed' ? CircleAlert :
@@ -52,7 +56,7 @@ export function ChatOrbi({ empty }: { empty: boolean }) {
   }, []);
 
   return (
-    <div className={empty ? 'mt-auto mb-3 pt-5 flex flex-col items-center shrink-0 gap-3' :
+    <div data-phase={phase} data-hero={empty} className={empty ? 'mt-auto mb-3 pt-5 flex flex-col items-center shrink-0 gap-3' :
       'flex items-center gap-3 px-5 py-2 pr-14'}>
       <button type="button" aria-label="Focus message input" title="Focus message input"
         className="relative rounded-full shrink-0 cursor-pointer motion-safe:transition-[width,height] duration-300 focus-visible:outline-2 focus-visible:outline-offset-4"
@@ -62,11 +66,15 @@ export function ChatOrbi({ empty }: { empty: boolean }) {
           boxShadow: empty ? '0 10px 48px #5366f52b, 0 1px 8px #417dff30' : '0 2px 10px #5366f52b',
         }}
         onClick={() => document.getElementById('chat-composer')?.focus()}>
+        {empty && <Orbit />}
         <Player phase={visual} paused={paused} />
       </button>
-      <div className="flex items-center gap-2 text-xs font-medium" style={{ color: 'var(--color-text-secondary)' }}>
+      <div className="orbi-status flex items-center gap-2 text-xs font-medium" style={{ color: 'var(--color-text-secondary)' }}>
         {Icon && <Icon size={14} aria-hidden="true" />}
-        <span>{phase}</span>
+        {!Icon && <i aria-hidden="true" />}
+        <span key={phase} className="orbi-phase">{phase}</span>
+        {count && count > 1 ? <span>{count} active</span> : null}
+        {ownsTurn && elapsed > 0 && <span className="tabular-nums">{elapsed}s</span>}
         {quick && <span className="rounded-full bg-[var(--color-accent-subtle)] px-2 py-1">Quick chat active</span>}
         {problem && <button type="button" className="underline cursor-pointer"
           onClick={() => navigate('/settings')}>Settings</button>}

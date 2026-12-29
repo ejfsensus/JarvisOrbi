@@ -503,7 +503,7 @@ export function SettingsPage() {
                 })}
               </div>
             </SettingRow>
-            <SettingRow label="Orbi in chat" description="Show a glass orb that reflects chat and voice activity.">
+            <SettingRow label="Orbi in chat" description="Use the purple glass workspace with an animated orb, tool details and voice status.">
               <input type="checkbox" role="switch" aria-label="Orbi in chat"
                 className="size-5 cursor-pointer accent-[var(--color-accent)]"
                 checked={settings.orbiChat}

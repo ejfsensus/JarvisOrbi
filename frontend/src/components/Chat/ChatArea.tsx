@@ -88,15 +88,17 @@ export function ChatArea() {
   }, [activeId, messages, streamState.isStreaming, isCurrentChatStreaming, voiceOutputEnabled, voiceAutoplay]);
   const currentStreamContent = isCurrentChatStreaming ? streamState.content : '';
 
-  // Check if any data sources are connected
+  const orbi = useAppStore((s) => s.settings.orbiChat);
+  // The Orbi welcome screen already links to sources.
   const [hasConnectedSources, setHasConnectedSources] = useState<boolean | null>(null);
   const [bannerDismissed, setBannerDismissed] = useState(false);
 
   useEffect(() => {
+    if (orbi) return;
     listConnectors()
       .then((list) => setHasConnectedSources(list.some((c) => c.connected)))
       .catch(() => setHasConnectedSources(null));
-  }, []);
+  }, [orbi]);
 
   useEffect(() => {
     // Sending a message always pins the view to the bottom, even if the
@@ -129,16 +131,17 @@ export function ChatArea() {
     }
   };
 
-  const orbi = useAppStore((s) => s.settings.orbiChat);
   const isEmpty = messages.length === 0 && !isCurrentChatStreaming;
 
   const PanelIcon = systemPanelOpen ? PanelRightClose : PanelRightOpen;
 
   return (
-    <div className="relative flex flex-col h-full">
+    <div className="orbi-chat relative flex flex-col h-full" data-empty={isEmpty}>
       {/* Toggle bar */}
       <div className={orbi && !isEmpty ? 'absolute right-0 top-1.5 z-10 px-3 py-1.5' : 'flex items-center justify-end px-3 py-1.5 shrink-0'}>
         <button
+          aria-expanded={systemPanelOpen}
+          data-orbi-panel=""
           onClick={toggleSystemPanel}
           className="p-1.5 rounded-md transition-colors cursor-pointer"
           style={{ color: 'var(--color-text-tertiary)' }}
@@ -149,9 +152,9 @@ export function ChatArea() {
       </div>
 
       {/* Data sources banner */}
-      {hasConnectedSources === false && !bannerDismissed && (
+      {hasConnectedSources === false && !bannerDismissed && !orbi && (
         <div
-          className={`mx-4 mb-2 flex items-center gap-3 px-4 py-3 rounded-lg text-sm shrink-0 ${orbi && !isEmpty ? 'order-1' : ''}`}
+          className="mx-4 mb-2 flex items-center gap-3 px-4 py-3 rounded-lg text-sm shrink-0"
           style={{
             background: 'var(--color-accent-subtle)',
             border: '1px solid var(--color-border)',
@@ -177,10 +180,10 @@ export function ChatArea() {
           </button>
         </div>
       )}
-      <div className={isEmpty ? 'flex-1 overflow-y-auto flex flex-col items-center px-4' : 'shrink-0'}>
+      <div className={isEmpty ? 'orbi-stage flex-1 overflow-y-auto flex flex-col items-center px-4' : 'shrink-0'}>
         {orbi && <ChatOrbi empty={isEmpty} />}
         {isEmpty && (
-          <div className={`flex flex-col items-center mb-auto ${orbi ? '' : 'mt-auto'}`}>
+          <div className={`orbi-welcome flex flex-col items-center mb-auto ${orbi ? '' : 'mt-auto'}`}>
             {!orbi && <div
               className="w-12 h-12 rounded-2xl flex items-center justify-center mb-4"
               style={{ background: 'var(--color-accent-subtle)', color: 'var(--color-accent)' }}
@@ -191,11 +194,11 @@ export function ChatArea() {
               {getGreeting()}
             </h2>
             <p className="text-sm text-center max-w-sm mb-6" style={{ color: 'var(--color-text-secondary)' }}>
-              Ask anything. Your AI runs locally — private, fast, and always available.
+              {orbi ? 'What would you like to work on?' : 'Ask anything. Your AI runs locally — private, fast, and always available.'}
             </p>
 
             {/* Quick action hints */}
-            <div className="flex gap-3">
+            <div className="orbi-links flex gap-3">
               <button
                 onClick={() => navigate('/data-sources')}
                 className="flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs cursor-pointer transition-colors"
@@ -208,7 +211,7 @@ export function ChatArea() {
                 onMouseLeave={(e) => (e.currentTarget.style.borderColor = 'var(--color-border)')}
               >
                 <Database size={14} style={{ color: 'var(--color-accent)' }} />
-                Connect Data Sources
+                {orbi ? 'Connect sources' : 'Connect Data Sources'}
               </button>
               <button
                 onClick={() => { navigate('/data-sources'); setTimeout(() => window.dispatchEvent(new CustomEvent('switch-tab', { detail: 'messaging' })), 100); }}
@@ -222,7 +225,7 @@ export function ChatArea() {
                 onMouseLeave={(e) => (e.currentTarget.style.borderColor = 'var(--color-border)')}
               >
                 <MessageSquare size={14} style={{ color: 'var(--color-accent)' }} />
-                Set Up Messaging Channels
+                {orbi ? 'Set up messaging' : 'Set Up Messaging Channels'}
               </button>
             </div>
           </div>
@@ -237,6 +240,7 @@ export function ChatArea() {
               return (
                 <MessageBubble
                   key={msg.id}
+                  orbi={orbi}
                   message={msg}
                   isLive={isLastAssistant && isCurrentChatStreaming}
                 />

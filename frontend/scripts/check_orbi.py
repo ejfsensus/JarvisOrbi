@@ -56,8 +56,26 @@ def check_chat(browser: Browser, url: str) -> None:
         url + "/v1/models", lambda r: r.fulfill(json={"data": [{"id": "test-model"}]})
     )
     page.route(url + "/v1/speech/health", lambda r: r.fulfill(json={"available": True}))
+    page.route(
+        url + "/v1/approvals/pending",
+        lambda r: r.fulfill(
+            json={
+                "actions": [
+                    {
+                        "id": "demo",
+                        "action_type": "write_file",
+                        "description": "Save a draft",
+                        "tier": "low",
+                        "created_at": "2026-01-01",
+                        "payload": {"file": "draft.md"},
+                    }
+                ]
+            }
+        ),
+    )
     page.goto(url)
     page.locator("#chat-composer").wait_for()
+    expect(page.locator("[data-orbi]")).to_have_count(0)
     assert not any("/orbi/v1/" in request for request in requests)
     page.goto(url + "/settings")
     page.get_by_role("switch", name="Orbi in chat").click()
@@ -67,6 +85,14 @@ def check_chat(browser: Browser, url: str) -> None:
     page.wait_for_function(
         "document.querySelector('orbi-player')?.hasAttribute('data-playing')"
     )
+    bell = page.get_by_role("button", name="Agent approvals, 1 pending")
+    bell.click()
+    page.get_by_role("button", name="View details").click()
+    expect(page.locator(".orbi-approvals pre")).to_contain_text("draft.md")
+    page.keyboard.press("Escape")
+    expect(bell).to_be_focused()
+    expect(bell).to_have_attribute("aria-expanded", "false")
+    assert not any("/demo/" in request for request in requests)
     mic = page.get_by_role("button", name="Voice input")
     mic.click()
     page.get_by_text("Microphone access denied", exact=True).first.wait_for()
@@ -74,6 +100,7 @@ def check_chat(browser: Browser, url: str) -> None:
     page.get_by_text("Listening", exact=True).first.wait_for()
     page.emulate_media(reduced_motion="reduce")
     expect(orb).to_have_count(0)
+    expect(page.locator(".orbi-glints")).to_have_css("animation-name", "none")
     expect(page.get_by_role("button", name="Stop recording")).to_be_enabled()
     page.evaluate("track.onended()")
     expect(mic).to_be_enabled()
@@ -88,21 +115,40 @@ def check_chat(browser: Browser, url: str) -> None:
     assert page.evaluate("firstPlayer === document.querySelector('orbi-player')")
     assert page.evaluate("calls") == 1
     page.evaluate(r"""push('event: tool_call_start\n')""")
-    page.evaluate(r"""push('data: {"tool":"web_search"}\n\n')""")
+    page.evaluate(
+        r"""push('data: {"tool":"web_search","arguments":{"query":"eclipses"}}\n\n')"""
+    )
     expect(orb).to_have_attribute("state", "searching")
     page.evaluate(r"""push('event: tool_call_end\n'
-      + 'data: {"tool":"web_search","success":true}\n\n'
+      + 'data: {"tool":"web_search","success":true,"latency":0.251,'
+      + '"result":"A summary"}\n\n'
       + 'data: {"choices":[{"delta":{"content":"Partial"}}]}\n\n')""")
     expect(orb).to_have_attribute("state", "composing")
+    tool = page.locator(".orbi-call summary")
+    expect(tool).to_contain_text("251ms")
+    tool.click()
+    expect(page.locator(".orbi-payload pre").first).to_contain_text("eclipses")
+    page.evaluate("""Object.defineProperty(navigator, 'clipboard',
+        {value:{writeText:async text=>{window.copied=text}}})""")
+    page.get_by_role("button", name="Copy result").click()
+    page.wait_for_function("window.copied === 'A summary'")
     page.get_by_title("Stop generating", exact=True).click()
     expect(orb).to_have_attribute("state", "idle")
     page.get_by_role("button", name="Deep Research").click()
     page.locator("#chat-composer").fill("Research")
     page.locator("#chat-composer").press("Enter")
     page.wait_for_function("calls===2")
+    page.evaluate(
+        r"""push('data: {"type":"search_call","arguments":{"query":"eclipse"}}\n\n')"""
+    )
+    trace = page.locator(".orbi-trace > button")
+    expect(trace).to_contain_text("0 complete")
+    page.evaluate(r"""push('data: {"type":"search_result","num_hits":3}\n\n')""")
+    expect(trace).to_contain_text("3 results")
     page.evaluate(r"""push('data: {"type":"synthesis","text":"Answer"}\n\n'
       + 'data: {"type":"done"}\n\n'); end()""")
     expect(orb).to_have_attribute("state", "success")
+    expect(trace).to_have_attribute("aria-expanded", "false")
     expect(orb).to_have_attribute("state", "idle")
     page.reload()
     expect(orb).to_have_attribute("state", "idle")
@@ -122,7 +168,7 @@ def check_chat(browser: Browser, url: str) -> None:
     page.reload()
     focus = page.get_by_role("button", name="Focus message input")
     focus.wait_for()
-    expect(focus.locator("svg")).to_have_count(1)
+    expect(focus.locator("span > svg")).to_have_count(1)
     page.get_by_text("Idle", exact=True).first.wait_for()
     expect(orb).to_have_count(0)
     focus.click()
@@ -134,6 +180,16 @@ def check_chat(browser: Browser, url: str) -> None:
     page.get_by_text("Listening", exact=True).first.wait_for()
     page.get_by_text("Settings", exact=True).first.click()
     page.wait_for_function("stops === 1")
+    page.set_viewport_size({"width": 360, "height": 720})
+    page.goto(url)
+    expect(page.locator(".orbi-system")).to_have_count(0)
+    expect(page.locator("aside")).to_have_attribute("data-open", "false")
+    expect(page.locator(".orbi-mode-group")).to_be_visible()
+    assert page.evaluate("""() => {
+        const rect = s => document.querySelector(s).getBoundingClientRect()
+        return rect('.orbi-mode-group').right < rect('.orbi-entry > :last-child').left
+            && rect('.orbi-dock').right <= innerWidth
+    }""")
     page.close()
 
 

@@ -38,6 +38,7 @@ export function Sidebar() {
   const settings = useAppStore((s) => s.settings);
   const updateSettings = useAppStore((s) => s.updateSettings);
 
+  const orbi = settings.orbiChat && location.pathname === '/';
   const ThemeIcon = settings.theme === 'light' ? Sun : settings.theme === 'dark' ? Moon : Monitor;
   const nextTheme = settings.theme === 'light' ? 'dark' : settings.theme === 'dark' ? 'system' : 'light';
 
@@ -67,6 +68,7 @@ export function Sidebar() {
       {/* Collapse button when sidebar is closed */}
       {!sidebarOpen && (
         <button
+          aria-label="Open sidebar"
           onClick={toggleSidebar}
           className="fixed top-3 left-3 z-30 p-2 rounded-lg transition-colors cursor-pointer"
           style={{ color: 'var(--color-text-secondary)', background: 'var(--color-bg-secondary)' }}
@@ -78,6 +80,8 @@ export function Sidebar() {
       )}
 
       <aside
+        inert={!sidebarOpen}
+        data-open={sidebarOpen}
         className={`
           flex flex-col h-full shrink-0 transition-all duration-200 ease-in-out overflow-hidden
           fixed md:relative z-30
@@ -93,7 +97,9 @@ export function Sidebar() {
         <div className="flex flex-col h-full w-[260px]">
           {/* Header */}
           <div className="flex items-center justify-between px-3 pt-3 pb-2">
+            {orbi && <span className="orbi-wordmark"><i aria-hidden="true" />Orbi</span>}
             <button
+              aria-label="Close sidebar"
               onClick={toggleSidebar}
               className="p-2 rounded-lg transition-colors cursor-pointer"
               style={{ color: 'var(--color-text-secondary)' }}
@@ -113,7 +119,7 @@ export function Sidebar() {
               >
                 <ThemeIcon size={16} />
               </button>
-              <button
+              {!orbi && <button
                 onClick={handleNewChat}
                 className="p-2 rounded-lg transition-colors cursor-pointer"
                 style={{ color: 'var(--color-text-secondary)' }}
@@ -122,12 +128,17 @@ export function Sidebar() {
                 title="New chat"
               >
                 <Plus size={18} />
-              </button>
+              </button>}
             </div>
           </div>
 
+          {orbi && <button className="orbi-new" onClick={handleNewChat}>
+            <Plus size={16} /> New chat
+          </button>}
+
           {/* Model badge */}
           <button
+            data-orbi-model=""
             onClick={() => setCommandPaletteOpen(true)}
             className="mx-3 mb-2 flex items-center gap-2 px-3 py-2 rounded-lg text-xs transition-colors cursor-pointer"
             style={{
@@ -186,6 +197,7 @@ export function Sidebar() {
             </div>
           </div>
 
+          {orbi && <h2 className="orbi-history">Conversations</h2>}
           {/* Conversation list */}
           <div className="flex-1 overflow-y-auto px-2">
             <ConversationList searchQuery={searchQuery} />
@@ -198,6 +210,7 @@ export function Sidebar() {
               return (
                 <button
                   key={item.path}
+                  aria-current={isActive ? "page" : undefined}
                   onClick={() => navigate(item.path)}
                   className="relative flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors w-full text-left cursor-pointer"
                   style={{

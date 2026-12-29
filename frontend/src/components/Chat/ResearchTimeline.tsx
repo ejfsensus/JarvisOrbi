@@ -181,8 +181,9 @@ export function ResearchTimeline({ traces, isLive, hasContent }: Props) {
   const Chevron = expanded ? ChevronUp : ChevronDown;
 
   return (
-    <div className="mb-4">
+    <div className="orbi-trace mb-4">
       <button
+        aria-expanded={expanded}
         type="button"
         onClick={() => setExpanded((e) => !e)}
         className="flex items-center gap-2 text-[11px] mb-2 cursor-pointer transition-colors"
@@ -195,6 +196,7 @@ export function ResearchTimeline({ traces, isLive, hasContent }: Props) {
         title={expanded ? 'Collapse search trace' : 'Expand search trace'}
       >
         <span>{summary}</span>
+        {isLive && !allComplete && <span>· {traces.filter((t) => t.status === 'complete').length} complete</span>}
         <Chevron size={12} />
       </button>
 

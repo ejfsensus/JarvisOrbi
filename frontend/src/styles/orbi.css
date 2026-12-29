@@ -1,0 +1,335 @@
+/* The Orbi workspace is scoped to chat, leaving setup and settings intact. */
+[data-orbi] {
+  --color-bg: #f2f1ff;
+  --color-bg-secondary: #f7f6ff;
+  --color-bg-tertiary: #e6e3f7;
+  --color-surface: #fff;
+  --color-border: #49378824;
+  --color-border-subtle: #49378817;
+  --color-text: #201b3a;
+  --color-text-secondary: #50496c;
+  --color-text-tertiary: #625a7b;
+  --color-accent: #6433bc;
+  --color-accent-hover: #4e289a;
+  --color-accent-subtle: #8351f21a;
+  --color-accent-glow: #7854dd38;
+  --color-on-accent: white;
+  --color-user-bubble: #6139b4;
+  --color-user-bubble-text: white;
+  --color-code-bg: #efecfb;
+  --color-success: #067559;
+  --color-error: #ac2045;
+  --orbi-pane: #ffffff7d;
+  --orbi-raised: #ffffffac;
+  --orbi-glint: #fff;
+  --orbi-haze: #9178fc49;
+  --orbi-blue: #70dfff47;
+  --orbi-blush: #d88ffc42;
+  --orbi-shadow: 0 12px 36px -14px #4e31833b, 0 2px 6px #6658940c;
+  --orbi-edge: inset 0 1px 1px var(--orbi-glint), inset 1px 0 1px #ffffff30,
+    inset 0 -1px 1px #9570e42b;
+  --chat-max-width: 800px;
+  color: var(--color-text);
+  background: var(--color-bg);
+  isolation: isolate;
+}
+
+.dark [data-orbi], [data-orbi][data-system-dark="true"] {
+  --color-bg: #09091a;
+  --color-bg-secondary: #1b1834;
+  --color-bg-tertiary: #2c264b;
+  --color-surface: #211d3b;
+  --color-border: #c4baff30;
+  --color-border-subtle: #c4baff1c;
+  --color-text: #f8f6ff;
+  --color-text-secondary: #d3cde8;
+  --color-text-tertiary: #b3adcd;
+  --color-accent: #c0abff;
+  --color-accent-hover: #e1d8ff;
+  --color-accent-subtle: #997aff27;
+  --color-accent-glow: #9879ff4d;
+  --color-on-accent: #18122e;
+  --color-user-bubble: #4a3576;
+  --color-code-bg: #100e23;
+  --color-success: #65e2be;
+  --color-error: #ff95aa;
+  --orbi-pane: #1916348a;
+  --orbi-raised: #272143b8;
+  --orbi-glint: #eeeaff44;
+  --orbi-haze: #522ccc50;
+  --orbi-blue: #2056a63b;
+  --orbi-blush: #af50df2d;
+  --orbi-shadow: 0 14px 42px -16px #03010cca, 0 1px 8px #14082838;
+}
+
+[data-orbi] .hud-backdrop {
+  background:
+    radial-gradient(ellipse 50% 42% at 50% 31%, var(--orbi-haze), transparent),
+    radial-gradient(ellipse 50% 74% at 5% 72%, var(--orbi-blue), transparent),
+    radial-gradient(ellipse 48% 64% at 93% 68%, var(--orbi-blush), transparent),
+    radial-gradient(ellipse 52% 28% at 42% 111%, var(--orbi-haze), transparent);
+}
+[data-orbi] .hud-backdrop::before {
+  background: radial-gradient(circle, var(--color-accent) .65px, transparent .9px) 0 0 / 22px 22px;
+  mask-image: linear-gradient(transparent 0%, black 30%, transparent 75%);
+  animation: none;
+  opacity: .19;
+}
+[data-orbi] .hud-backdrop::after { display: none; }
+[data-orbi] :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+[data-orbi] :is(aside:where([data-open="true"]),.orbi-system,.orbi-dock,.orbi-approvals > div) {
+  background: linear-gradient(132deg, #ffffff0e, transparent 48%), var(--orbi-pane) !important;
+  border: 1px solid var(--color-border) !important;
+  box-shadow: var(--orbi-edge), var(--orbi-shadow) !important;
+  backdrop-filter: blur(24px) saturate(145%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(145%) !important;
+  border-radius: 24px;
+}
+[data-orbi] :is(aside:where([data-open="true"]),.orbi-system) {
+  height: calc(100% - 30px);
+  margin: 14px 0 16px;
+  padding-top: 4px;
+  scrollbar-width: thin;
+}
+[data-orbi] aside[data-open="true"] { margin-left: 16px; }
+[data-orbi] .orbi-system { margin-right: 16px; }
+[data-orbi] aside > div { width: 100%; min-width: 258px; }
+[data-orbi] aside nav { padding: 12px; }
+[data-orbi] aside nav button { border-radius: 12px; min-height: 38px; }
+[data-orbi] aside nav [aria-current] {
+  color: var(--color-accent) !important;
+  border: 1px solid var(--color-border);
+  box-shadow: var(--orbi-edge);
+}
+[data-orbi] aside nav [aria-current] > span.absolute { display: none; }
+.orbi-wordmark {
+  display: flex; align-items: center; gap: 10px; padding-left: 6px;
+  font-size: 21px; font-weight: 620; letter-spacing: -.05em; margin-right: auto;
+}
+.orbi-wordmark i {
+  width: 24px; height: 24px; position: relative; border-radius: 50%;
+  background: radial-gradient(circle at 32% 25%, #fff, #c4a7ff 13%, #7b45fa 33%, #383189 69%, #bcdfff);
+  box-shadow: inset 0 0 3px white, 0 2px 10px var(--color-accent-glow);
+}
+.orbi-wordmark i::after {
+  content: ''; position: absolute; inset: 8px -4px;
+  border: 1px solid #b49aff; border-bottom-color: #eefaff; border-radius: 100%; transform: rotate(-35deg);
+}
+.orbi-new, [data-orbi] [data-orbi-model] {
+  display: flex; align-items: center; justify-content: center; gap: 9px;
+  border-radius: 13px; min-height: 40px; margin: 8px 14px 4px;
+  border: 1px solid var(--color-border); cursor: pointer;
+  font-size: 13px; font-weight: 550;
+}
+.orbi-new {
+  color: white;
+  background: linear-gradient(130deg,#8262eb, #6541cd 56%,#7445c8);
+  box-shadow: inset 0 1px 2px #ffffff92, 0 4px 14px var(--color-accent-glow);
+}
+.orbi-new:hover { filter: brightness(1.08); }
+[data-orbi] [data-orbi-model] { background: var(--orbi-pane) !important; }
+.orbi-history, [data-orbi] .orbi-system h4 {
+  color: var(--color-text-tertiary); font-size: 10.5px; font-weight: 600;
+  text-transform: uppercase; letter-spacing: .13em;
+}
+.orbi-history { padding: 24px 22px 6px; }
+[data-orbi] .orbi-system > div:first-child { padding: 13px 18px; min-height: 54px; }
+[data-orbi] .orbi-system > div:first-child span {
+  text-transform: none; font-size: 15px; color: var(--color-text) !important; letter-spacing: -.02em;
+}
+[data-orbi] .orbi-stat {
+  padding: 12px; border-radius: 14px;
+  background: var(--orbi-pane) !important; box-shadow: var(--orbi-edge);
+}
+[data-orbi] .orbi-stat > div:last-child { font-size: 18px; margin-top: 5px; font-variant-numeric: tabular-nums; }
+[data-orbi] .orbi-stat svg { color: var(--color-accent); }
+[data-orbi] .orbi-system section { margin-bottom: 7px; }
+[data-orbi] .orbi-system section > div:not(.grid) > div.rounded-lg {
+  background: var(--orbi-pane) !important; border-color: var(--color-border) !important;
+}
+[data-orbi] .orbi-approvals { right: 60px; top: 26px; }
+[data-orbi] .orbi-approvals > button > span { background: #ab2854 !important; }
+[data-orbi][data-sidebar="false"] [data-hero="false"] { padding-left: 64px; }
+[data-orbi] button[aria-label="Open sidebar"] { top: 24px; }
+[data-orbi] .orbi-approvals > div {
+  background: var(--color-surface) !important; border-radius: 16px; max-height: min(500px, 80vh) !important;
+}
+[data-orbi] .orbi-approvals > button { border-radius: 50%; }
+[data-orbi] .orbi-approvals > button:hover { background: var(--color-accent-subtle) !important; }
+[data-orbi] [data-orbi-panel] { margin: 18px 10px 0; }
+[data-orbi] .orbi-chat { min-width: 0; }
+[data-orbi] .orbi-chat [data-phase] { overflow-wrap: anywhere; }
+[data-orbi] .orbi-stage { overflow-x: hidden; }
+[data-orbi] [data-hero="true"] { padding-top: 34px; margin-bottom: 18px; gap: 26px; }
+[data-orbi] [data-hero="false"] {
+  min-height: 82px; padding: 18px 94px 10px 24px;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+[data-orbi] .orbi-chat[data-empty="false"] > div:first-child { top: 4px; }
+[data-orbi] [data-hero] > button {
+  isolation: isolate;
+  box-shadow: 0 0 0 1px #ffffff8a, 0 0 0 4px #9893ff27, 0 3px 10px #432d843d,
+              0 0 35px #946bff60, 0 0 80px var(--orbi-haze) !important;
+}
+.orbi-orbit {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: 420%; max-width: none; height: auto; pointer-events: none;
+  color: var(--color-accent); z-index: -1;
+}
+.dark [data-orbi] .orbi-orbit, [data-orbi][data-system-dark="true"] .orbi-orbit { color: #e0ccff; }
+.orbi-glints { transform-origin: center; filter: drop-shadow(0 0 4px #9b86ff); }
+.orbi-status {
+  border: 1px solid var(--color-border); background: var(--orbi-pane);
+  box-shadow: var(--orbi-edge); border-radius: 999px;
+  padding: 6px 13px; line-height: 16px; min-width: 0;
+}
+.orbi-status i {
+  width: 6px; height: 6px; border-radius: 50%; background: var(--color-accent);
+  box-shadow: 0 0 7px var(--color-accent-glow);
+}
+[data-orbi] .orbi-welcome { flex-shrink: 0; }
+[data-orbi] .orbi-welcome h2 {
+  font-size: clamp(28px, 3vw, 40px); font-weight: 530; line-height: 1.16; letter-spacing: -.047em;
+}
+[data-orbi] .orbi-welcome p { font-size: 15px; line-height: 1.55; }
+[data-orbi] .orbi-links { flex-wrap: wrap; justify-content: center; gap: 8px; padding-bottom: 16px; }
+[data-orbi] .orbi-links button {
+  background: var(--orbi-pane) !important;
+  border-radius: 24px; box-shadow: var(--orbi-edge);
+}
+[data-orbi] .orbi-links button:hover { background: var(--orbi-raised) !important; }
+
+/* A single piece of glass groups mode, input, microphone and send. */
+.orbi-dock {
+  position: relative; display: flex; flex-direction: column; padding: 6px 7px 9px;
+  margin: 0 6px 4px;
+  background: var(--orbi-raised);
+}
+[data-orbi] .orbi-dock:focus-within {
+  border-color: var(--color-accent) !important;
+  box-shadow: var(--orbi-edge), 0 0 0 4px var(--color-accent-subtle), var(--orbi-shadow) !important;
+}
+.orbi-dock .orbi-entry {
+  display: contents;
+}
+.orbi-dock .orbi-entry textarea {
+  display: block; width: 100%; min-height: 48px; padding: 10px 12px; flex: auto;
+  font-size: 15px; outline: none;
+}
+.orbi-dock textarea::placeholder { color: var(--color-text-tertiary); }
+.orbi-dock .orbi-modes { margin: 0 0 0 5px; align-self: flex-start; order: 1; max-width: calc(100% - 88px); }
+.orbi-dock .orbi-mode-group {
+  --chat-width: 72px;
+  position: relative; isolation: isolate; white-space: nowrap;
+  gap: 1px; border: 1px solid var(--color-border); border-radius: 24px; padding: 3px;
+  background: var(--color-accent-subtle);
+}
+.orbi-dock .orbi-mode-group::before {
+  position: absolute; content: ""; z-index: -1;
+  top: 3px; bottom: 3px; left: 3px; right: calc(100% - var(--chat-width) - 3px);
+  background: linear-gradient(145deg, #ffffff15, transparent), var(--color-surface);
+  box-shadow: var(--orbi-edge), 0 1px 3px #15095229;
+  border-radius: 20px;
+}
+.orbi-dock .orbi-mode-group[data-research="true"]::before {
+  left: calc(var(--chat-width) + 4px); right: 3px;
+}
+.orbi-dock .orbi-mode-group button:first-child { width: var(--chat-width); flex: none; }
+.orbi-dock .orbi-mode-group button {
+  display: inline-flex; justify-content: center; align-items: center; gap: 6px; cursor: pointer;
+  padding: 6px 11px; font-size: 12px; font-weight: 500;
+  background: transparent !important; border: none !important;
+  color: var(--color-text-secondary) !important; border-radius: 20px;
+}
+.orbi-dock .orbi-mode-group button[aria-pressed="true"] {
+  color: var(--color-accent) !important;
+}
+.orbi-dock .orbi-mode-group button:disabled { cursor: default; }
+.orbi-dock .orbi-entry > :last-child {
+  position: absolute; right: 11px; bottom: 10px;
+}
+.orbi-dock .orbi-entry button { border-radius: 50%; width: 36px; height: 36px; display: grid; place-items: center; }
+.orbi-dock [data-orbi-send] {
+  background: linear-gradient(140deg, #9773ff, #6130cc) !important;
+  color: white !important; box-shadow: inset 0 1px 2px #ffffff90, 0 3px 12px var(--color-accent-glow);
+}
+.orbi-dock [data-orbi-send]:disabled { opacity: .62; }
+[data-orbi] .orbi-tools :is(button,summary):focus-visible { outline-offset: -3px; }
+[data-orbi] .orbi-message-actions button { opacity: .85; }
+[data-orbi] .orbi-message-actions button:hover { opacity: 1; background: var(--color-accent-subtle); }
+[data-orbi] .orbi-chat .prose { line-height: 1.75; }
+[data-orbi] .orbi-trace, .orbi-tools {
+  border: 1px solid var(--color-border); border-radius: 16px; background: var(--orbi-pane);
+  box-shadow: var(--orbi-edge); margin-bottom: 14px; font-size: 12px; overflow: hidden;
+}
+[data-orbi] .orbi-trace { padding: 14px 18px; }
+[data-orbi] .orbi-trace > button { font-size: 12px; color: var(--color-text) !important; margin: 0; }
+[data-orbi] .orbi-trace > div { margin-top: 14px; }
+.orbi-call summary, .orbi-tools > button {
+  width: 100%; display: flex; align-items: center; gap: 10px; padding: 12px 14px;
+  cursor: pointer; color: var(--color-text-secondary); text-align: left;
+}
+.orbi-call summary::-webkit-details-marker { display: none; }
+.orbi-call summary:hover, .orbi-tools > button:hover { background: var(--color-accent-subtle); }
+.orbi-call summary svg, .orbi-tools svg { flex: none; }
+.orbi-call code, .orbi-tools strong { margin-right: auto; color: var(--color-text); overflow-wrap: anywhere; }
+.orbi-call time { color: var(--color-text-tertiary); font-variant-numeric: tabular-nums; }
+.orbi-call[data-state="success"] summary > svg:first-child { color: var(--color-success); }
+.orbi-call[data-state="error"] summary > svg:first-child { color: var(--color-error); }
+.orbi-call[open] summary > svg:last-child, .orbi-tools [aria-expanded="true"] > svg:last-child { transform: rotate(180deg); }
+.orbi-tools > * + * { border-top: 1px solid var(--color-border); }
+.orbi-payload { padding: 2px 14px 12px; }
+.orbi-payload button { display: flex; gap: 5px; align-items: center; float: right; cursor: pointer; color: var(--color-accent); }
+.orbi-payload pre {
+  overflow: auto; max-height: 14rem; padding: 12px; border-radius: 10px;
+  background: var(--color-code-bg); margin-top: 8px; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.orbi-json-key { color: var(--color-accent); }
+.orbi-json-str { color: var(--color-success); }
+.orbi-json-num, .orbi-json-lit { color: var(--color-text-secondary); }
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-orbi="active"] .orbi-mode-group::before {
+    transition: left .25s cubic-bezier(.22,.82,.3,1), right .25s cubic-bezier(.22,.82,.3,1);
+  }
+  [data-orbi="active"] .orbi-phase { animation: orbi-reveal .2s ease-out; }
+  [data-orbi="active"] :is([data-phase="Listening"],[data-phase="Transcribing"]) .orbi-glints { animation: orbi-revolve 10s linear infinite; }
+  [data-orbi="active"] .orbi-call[data-state="running"] summary > svg:first-child { animation: orbi-revolve 2s linear infinite; }
+  [data-orbi="active"] :is(.orbi-links button,.orbi-new,.orbi-dock button):active { transform: scale(.97); }
+}
+@keyframes orbi-reveal { from {opacity: 0; transform: translateY(3px);} }
+@keyframes orbi-revolve { to {transform: rotate(360deg);} }
+[data-orbi="paused"] .orbi-chat * { animation: none !important; transition: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  [data-orbi] .orbi-chat * { animation: none !important; transition: none !important; }
+}
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  [data-orbi][data-system-dark], .dark [data-orbi] { --orbi-pane: var(--color-surface); --orbi-raised: var(--color-surface); }
+  [data-orbi] .orbi-orbit { display: none; }
+}
+@media (max-width: 1039px) {
+  [data-orbi] .orbi-system {
+    position: absolute; right: 0; z-index: 15; background: var(--color-surface) !important;
+  }
+}
+@media (max-width: 767px) {
+  [data-orbi] aside[data-open="true"] { background: var(--color-surface) !important; }
+  [data-orbi] [data-hero="false"] { padding-left: 54px; padding-right: 92px; }
+  [data-orbi] .orbi-approvals { top: 24px; }
+  [data-orbi] .orbi-status { flex-wrap: wrap; gap: 5px; padding: 5px 9px; }
+  [data-orbi] .orbi-links button { padding: 9px 11px; }
+  [data-orbi] .orbi-dock { margin: 0; }
+  [data-orbi] .orbi-mode-group { --chat-width: 64px; }
+  [data-orbi] .orbi-mode-group button { padding: 6px 8px; }
+}
+@media (max-height: 680px) {
+  [data-orbi] [data-hero="true"] { gap: 16px; padding-top: 22px; margin-bottom: 10px; }
+  [data-orbi] [data-hero="true"] > button { width: 24vh !important; height: 24vh !important; }
+  [data-orbi] .orbi-welcome p { margin-bottom: 12px; }
+  [data-orbi] .orbi-welcome h2 { font-size: 26px; margin-bottom: 4px; }
+  [data-orbi] .orbi-links { padding-bottom: 4px; }
+}
+@media (max-width: 390px) {
+  .orbi-dock .orbi-mode-group { --chat-width: 48px; }
+  .orbi-dock .orbi-mode-group svg { display: none; }
+}

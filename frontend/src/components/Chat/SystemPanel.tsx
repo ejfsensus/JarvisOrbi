@@ -77,7 +77,7 @@ export function SystemPanel() {
 
   return (
     <div
-      className="flex flex-col h-full overflow-y-auto"
+      className="orbi-system flex flex-col h-full overflow-y-auto"
       style={{
         width: 280,
         minWidth: 280,
@@ -287,7 +287,7 @@ function MiniStat({
 }) {
   return (
     <div
-      className="rounded-lg px-2.5 py-2"
+      className="orbi-stat rounded-lg px-2.5 py-2"
       style={{ background: 'var(--color-bg-secondary)', border: '1px solid var(--color-border)' }}
     >
       <div className="flex items-center gap-1 mb-0.5">

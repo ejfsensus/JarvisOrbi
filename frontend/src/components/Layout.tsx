@@ -1,7 +1,7 @@
 import { DesktopOrbi } from './Orbi/DesktopOrbi';
 import { useActivity, settleSuccess } from '../lib/orbi/activity';
-import { useEffect } from 'react';
-import { Outlet, useNavigate } from 'react-router';
+import { useEffect, useState } from 'react';
+import { Outlet, useLocation, useNavigate } from 'react-router';
 import { ApprovalBell } from './ApprovalBell';
 import { Sidebar } from './Sidebar/Sidebar';
 import { SystemPulse } from './SystemPulse';
@@ -9,6 +9,38 @@ import { useAppStore } from '../lib/store';
 import { checkHealth } from '../lib/api';
 
 export function Layout() {
+  const location = useLocation();
+  const theme = useAppStore((s) => s.settings.theme);
+  const [systemDark, setSystemDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches);
+  useEffect(() => {
+    if (theme !== 'system') return;
+    const preference = matchMedia('(prefers-color-scheme: dark)');
+    const sync = () => setSystemDark(preference.matches);
+    sync();
+    preference.addListener(sync);
+    return () => preference.removeListener(sync);
+  }, [theme]);
+  const enabled = useAppStore((s) => s.settings.orbiChat);
+  const paused = useAppStore((s) => s.settings.orbiPaused);
+  const orbi = enabled && location.pathname === '/';
+  useEffect(() => {
+    if (!orbi) return;
+    const narrow = matchMedia('(max-width: 1039px)');
+    const mobile = matchMedia('(max-width: 767px)');
+    const fit = () => {
+      const store = useAppStore.getState();
+      if (narrow.matches) store.setSystemPanelOpen(false);
+      if (mobile.matches) store.setSidebarOpen(false);
+    };
+    fit();
+    narrow.addListener(fit);
+    mobile.addListener(fit);
+    return () => {
+      narrow.removeListener(fit);
+      mobile.removeListener(fit);
+    };
+  }, [orbi]);
+
   const sidebarOpen = useAppStore((s) => s.sidebarOpen);
   const apiReachable = useActivity((s) => s.reachable);
 
@@ -35,7 +67,8 @@ export function Layout() {
   const navigate = useNavigate();
 
   return (
-    <div className="flex flex-col h-full w-full overflow-hidden relative" style={{ paddingTop: '3px' }}>
+    <div data-sidebar={sidebarOpen} data-system-dark={theme === 'system' && systemDark} data-orbi={orbi ? (paused ? 'paused' : 'active') : undefined}
+      className="flex flex-col h-full w-full overflow-hidden relative" style={{ paddingTop: '3px' }}>
       <div className="hud-backdrop" aria-hidden="true" />
       <SystemPulse apiReachable={apiReachable} />
       <ApprovalBell />

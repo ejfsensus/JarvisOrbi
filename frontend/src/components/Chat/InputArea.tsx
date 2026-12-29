@@ -1,6 +1,6 @@
 import { beginTurn, settleSuccess, toolFact, useActivity } from '../../lib/orbi/activity';
 import { useState, useRef, useCallback, useEffect } from 'react';
-import { Send, Square, Paperclip, Search } from 'lucide-react';
+import { Send, Square, ArrowUp, Search, MessageCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAppStore, generateId } from '../../lib/store';
 import { streamChat, streamResearch } from '../../lib/sse';
@@ -91,6 +91,7 @@ export function InputArea() {
   const selectedModel = useAppStore((s) => s.selectedModel);
   const streamState = useAppStore((s) => s.streamState);
   const messages = useAppStore((s) => s.messages);
+  const orbi = useAppStore((s) => s.settings.orbiChat);
   const speechEnabled = useAppStore((s) => s.settings.speechEnabled);
   const maxTokens = useAppStore((s) => s.settings.maxTokens);
   const temperature = useAppStore((s) => s.settings.temperature);
@@ -607,11 +608,16 @@ export function InputArea() {
 
   return (
     <div className="px-4 pb-4 pt-2" style={{ maxWidth: 'var(--chat-max-width)', margin: '0 auto', width: '100%' }}>
-      <div className="mb-2 flex flex-col gap-1">
-        <div className="flex items-center gap-2">
+      <div className={orbi ? 'orbi-dock' : 'contents'}>
+      <div className="orbi-modes mb-2 flex flex-col gap-1">
+        <div className="orbi-mode-group flex items-center gap-2" data-research={deepResearch} role="group" aria-label="Response mode">
+          {orbi && <button type="button" aria-pressed={!deepResearch}
+            onClick={() => setDeepResearch(false)} disabled={streamState.isStreaming}>
+            <MessageCircle size={13} />Chat
+          </button>}
           <button
             type="button"
-            onClick={() => setDeepResearch(!deepResearch)}
+            onClick={() => setDeepResearch(orbi || !deepResearch)}
             disabled={streamState.isStreaming}
             aria-pressed={deepResearch}
             className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs transition-colors cursor-pointer disabled:cursor-default disabled:opacity-50"
@@ -640,7 +646,7 @@ export function InputArea() {
         )}
       </div>
       <div
-        className="flex items-center gap-2 rounded-2xl px-4 py-3 transition-shadow"
+        className="orbi-entry flex items-center gap-2 rounded-2xl px-4 py-3 transition-shadow"
         style={{
           background: 'var(--color-input-bg)',
           border: '1px solid var(--color-input-border)',
@@ -648,12 +654,13 @@ export function InputArea() {
         }}
       >
         <textarea
+          aria-label="Message"
           id="chat-composer"
           ref={textareaRef}
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder={selectedModel ? 'Message OpenJarvis...' : 'Pick a model first (⌘K)...'}
+          placeholder={selectedModel ? (orbi ? (deepResearch ? 'What should I research?' : 'Ask Orbi anything…') : 'Message OpenJarvis...') : 'Pick a model first (⌘K)...'}
           rows={1}
           className="flex-1 bg-transparent outline-none resize-none text-sm leading-relaxed"
           style={{ color: 'var(--color-text)', maxHeight: '200px' }}
@@ -677,6 +684,7 @@ export function InputArea() {
               reason={micReason}
             />
             <button
+              data-orbi-send=""
               onClick={sendMessage}
               disabled={speechState !== 'idle' || streamState.isStreaming || !input.trim() || modelLoading || !selectedModel}
               title={selectedModel ? 'Send message' : 'Pick a model first (⌘K)'}
@@ -686,10 +694,11 @@ export function InputArea() {
                 color: input.trim() ? 'white' : 'var(--color-text-tertiary)',
               }}
             >
-              <Send size={16} />
+              {orbi ? <ArrowUp size={19} /> : <Send size={16} />}
             </button>
           </div>
         )}
+      </div>
       </div>
       <div className="flex items-center justify-center mt-2 text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>
         <span>
