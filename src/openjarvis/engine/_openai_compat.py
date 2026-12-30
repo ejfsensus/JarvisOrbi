@@ -79,6 +79,11 @@ class _OpenAICompatibleEngine(AsyncHTTPEngineMixin, InferenceEngine):
     def _resolve_model_id(self, model: str) -> str:
         return resolve_model_id_for_engine(model, self.engine_id)
 
+    def _generation_params(
+        self, model: str, temperature: float, max_tokens: int
+    ) -> Dict[str, Any]:
+        return {"temperature": temperature, "max_tokens": max_tokens}
+
     def generate(
         self,
         messages: Sequence[Message],
@@ -91,8 +96,7 @@ class _OpenAICompatibleEngine(AsyncHTTPEngineMixin, InferenceEngine):
         payload: Dict[str, Any] = {
             "model": self._resolve_model_id(model),
             "messages": messages_to_dicts(messages),
-            "temperature": temperature,
-            "max_tokens": max_tokens,
+            **self._generation_params(model, temperature, max_tokens),
             "stream": False,
             **kwargs,
         }
@@ -183,8 +187,7 @@ class _OpenAICompatibleEngine(AsyncHTTPEngineMixin, InferenceEngine):
         payload: Dict[str, Any] = {
             "model": self._resolve_model_id(model),
             "messages": messages_to_dicts(messages),
-            "temperature": temperature,
-            "max_tokens": max_tokens,
+            **self._generation_params(model, temperature, max_tokens),
             "stream": True,
             **kwargs,
         }
@@ -250,8 +253,7 @@ class _OpenAICompatibleEngine(AsyncHTTPEngineMixin, InferenceEngine):
         payload: Dict[str, Any] = {
             "model": self._resolve_model_id(model),
             "messages": msg_dicts,
-            "temperature": temperature,
-            "max_tokens": max_tokens,
+            **self._generation_params(model, temperature, max_tokens),
             "stream": True,
             **kwargs,
         }

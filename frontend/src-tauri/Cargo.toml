@@ -6,9 +6,11 @@ edition = "2021"
 license = "MIT"
 
 [build-dependencies]
+cc = "1"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+sha2 = "0.11"
 toml_edit = "0.25"
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-notification = "2"

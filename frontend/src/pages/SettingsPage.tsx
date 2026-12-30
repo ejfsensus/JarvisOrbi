@@ -1,4 +1,7 @@
 import { PanelSettings } from '../components/Orbi/DesktopOrbi';
+import { EndpointFields, defaultEndpoint } from '../components/EndpointFields';
+import { VoiceSettings } from '../components/Orbi/VoiceSettings';
+import { hasMacVoice } from '../lib/orbi/nativeVoice';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Palette,
@@ -295,6 +298,7 @@ export function SettingsPage() {
   const serverInfo = useAppStore((s) => s.serverInfo);
   const [healthy, setHealthy] = useState<boolean | null>(null);
   const [speechBackendAvailable, setSpeechBackendAvailable] = useState<boolean | null>(null);
+  const [speechBackend, setSpeechBackend] = useState('');
   const [ttsBackend, setTtsBackend] = useState<{ available: boolean; backend?: string; voice_id?: string } | null>(null);
   const [saved, setSaved] = useState(false);
 
@@ -338,33 +342,35 @@ export function SettingsPage() {
   });
 
   const [srcKind, setSrcKind] = useState<InferenceSource['kind']>('ollama');
-  const [customHost, setCustomHost] = useState('http://localhost:1234/v1');
-  const [customModel, setCustomModel] = useState('');
-  const [customEngine, setCustomEngine] = useState('lmstudio');
-  const [customKey, setCustomKey] = useState('');
+  const [endpoint, setEndpoint] = useState(defaultEndpoint);
+  const [savingSource, setSavingSource] = useState(false);
   const [srcMsg, setSrcMsg] = useState('');
 
   useEffect(() => {
     getInferenceSource().then((s) => {
       setSrcKind(s.kind);
-      if (s.host) setCustomHost(s.host);
-      if (s.model) setCustomModel(s.model);
-      if (s.engine) setCustomEngine(s.engine);
+      setEndpoint({ host: s.host ?? defaultEndpoint.host, model: s.model ?? '',
+        engine: s.engine ?? defaultEndpoint.engine, apiKey: '' });
     }).catch(() => {});
   }, []);
 
-  const saveSource = useCallback(async () => {
+  const saveSource = async () => {
+    setSavingSource(true);
     try {
       if (srcKind === 'custom') {
-        await setInferenceSource({ kind: 'custom', host: customHost, model: customModel, engine: customEngine, apiKey: customKey || undefined });
+        await setInferenceSource({ kind: 'custom', host: endpoint.host.trim(), model: endpoint.model.trim(),
+          engine: endpoint.engine, apiKey: endpoint.apiKey.trim() || undefined });
       } else {
         await setInferenceSource({ kind: 'ollama' });
       }
+      setEndpoint((previous) => ({ ...previous, apiKey: '' }));
       setSrcMsg('Saved — restart the app to apply.');
-    } catch (e: any) {
-      setSrcMsg(e?.message ?? 'Failed to save.');
+    } catch (error) {
+      setSrcMsg(error instanceof Error ? error.message : String(error));
+    } finally {
+      setSavingSource(false);
     }
-  }, [srcKind, customHost, customModel, customEngine, customKey]);
+  };
 
   const refreshMemoryStatus = useCallback(async () => {
     const requestId = ++memoryRequestId.current;
@@ -397,8 +403,12 @@ export function SettingsPage() {
   useEffect(() => {
     checkHealth().then(setHealthy);
     fetchSpeechHealth()
-      .then((h) => setSpeechBackendAvailable(h.available))
+      .then((h) => {
+        setSpeechBackendAvailable(h.available);
+        setSpeechBackend(h.backend ?? '');
+      })
       .catch(() => setSpeechBackendAvailable(false));
+    if (hasMacVoice()) return;
     fetchTtsHealth()
       .then((h) => setTtsBackend(h))
       .catch(() => setTtsBackend({ available: false }));
@@ -568,7 +578,7 @@ export function SettingsPage() {
                 </span>
               </div>
             </SettingRow>
-            <SettingRow label="API URL" description="Set if backend runs on a different port or host">
+            <SettingRow label="OpenJarvis API URL" description="Leave blank for the desktop server. Set your AI provider under Inference source.">
               <input
                 type="text"
                 value={settings.apiUrl}
@@ -582,7 +592,7 @@ export function SettingsPage() {
                 }}
               />
             </SettingRow>
-            <SettingRow label="API key" description="Required only if the server was started with an API key">
+            <SettingRow label="OpenJarvis API key" description="Only for authentication with your OpenJarvis server">
               <input
                 type="password"
                 value={settings.apiKey}
@@ -603,47 +613,24 @@ export function SettingsPage() {
           <Section title="Inference source">
             <SettingRow label="Source" description="Where the app runs models. Applies after restart.">
               <select
-                value={srcKind}
+                value={srcKind} disabled={savingSource}
                 onChange={(e) => { setSrcKind(e.target.value as InferenceSource['kind']); setSrcMsg(''); }}
                 className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
                 style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }}
               >
                 <option value="ollama">Bundled Ollama (default)</option>
-                <option value="custom">Custom OpenAI-compatible server</option>
+                <option value="custom">OpenAI-compatible provider or server</option>
               </select>
             </SettingRow>
             {srcKind === 'custom' && (
-              <>
-                <SettingRow label="Server URL" description="e.g. LM Studio: http://localhost:1234/v1">
-                  <input type="text" value={customHost} onChange={(e) => { setCustomHost(e.target.value); setSrcMsg(''); }} placeholder="http://localhost:1234/v1"
-                    className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
-                    style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }} />
-                </SettingRow>
-                <SettingRow label="Model" description="Model id served by your endpoint">
-                  <input type="text" value={customModel} onChange={(e) => { setCustomModel(e.target.value); setSrcMsg(''); }} placeholder="qwen2.5-7b-instruct"
-                    className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
-                    style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }} />
-                </SettingRow>
-                <SettingRow label="Server type" description="OpenAI-compatible engine">
-                  <select value={customEngine} onChange={(e) => { setCustomEngine(e.target.value); setSrcMsg(''); }}
-                    className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
-                    style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }}>
-                    <option value="lmstudio">LM Studio</option>
-                    <option value="vllm">vLLM</option>
-                    <option value="sglang">SGLang</option>
-                    <option value="llamacpp">llama.cpp</option>
-                    <option value="mlx">MLX</option>
-                  </select>
-                </SettingRow>
-                <SettingRow label="API key (optional)" description="Only if your server requires one">
-                  <input type="password" value={customKey} onChange={(e) => { setCustomKey(e.target.value); setSrcMsg(''); }} placeholder="leave blank if none"
-                    className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
-                    style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }} />
-                </SettingRow>
-              </>
+              <EndpointFields value={endpoint} disabled={savingSource} onChange={(value) => {
+                setEndpoint(value);
+                setSrcMsg('');
+              }} />
             )}
             <SettingRow label="" description={srcMsg}>
               <button onClick={saveSource}
+                disabled={savingSource || (srcKind === 'custom' && (!endpoint.model.trim() || !endpoint.host.trim()))}
                 className="text-sm px-3 py-1.5 rounded-lg outline-none cursor-pointer"
                 style={{ background: 'var(--color-accent, var(--color-bg-tertiary))', color: 'var(--color-text)', border: '1px solid var(--color-border)' }}>
                 Save inference source
@@ -659,7 +646,7 @@ export function SettingsPage() {
             <div className="text-xs mt-2 px-1" style={{ color: 'var(--color-text-tertiary)' }}>
               Run <code className="px-1 py-0.5 rounded text-[11px]" style={{ background: 'var(--color-bg-tertiary)' }}>ollama pull &lt;model-name&gt;</code> in your terminal to add more models
             </div>
-            <SettingRow label="Cloud providers" description="Green dot means API key is configured">
+            <SettingRow label="Direct cloud providers" description="These keys are separate from the URL-specific key in Inference source.">
               <div className="flex flex-wrap gap-3">
                 <CloudProviderStatus label="OpenAI" keyName="OPENAI_API_KEY" />
                 <CloudProviderStatus label="Anthropic" keyName="ANTHROPIC_API_KEY" />
@@ -821,6 +808,7 @@ export function SettingsPage() {
 
           {/* Speech */}
           <Section title="Speech">
+            {hasMacVoice() && <VoiceSettings />}
             <SettingRow label="Speech-to-Text" description="Enable microphone input for voice dictation">
               <button
                 onClick={() => { updateSettings({ speechEnabled: !settings.speechEnabled }); showSaved(); }}
@@ -875,7 +863,7 @@ export function SettingsPage() {
                 />
               </button>
             </SettingRow>
-            <SettingRow label="Voice" description="Backend and voice used for spoken replies">
+            {!hasMacVoice() && <SettingRow label="Voice" description="Backend and voice used for spoken replies">
               <div className="flex items-center gap-2">
                 <span
                   className="w-2 h-2 rounded-full"
@@ -889,8 +877,8 @@ export function SettingsPage() {
                     : 'Not configured'}
                 </span>
               </div>
-            </SettingRow>
-            <SettingRow label="Backend status" description="Requires Whisper, Deepgram, or another speech backend">
+            </SettingRow>}
+            <SettingRow label="Voice input" description="The desktop app tries local Whisper first. Check the active backend here before recording. The first run may download a model.">
               <div className="flex items-center gap-2">
                 <span
                   className="w-2 h-2 rounded-full"
@@ -902,7 +890,7 @@ export function SettingsPage() {
                 />
                 <span className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
                   {speechBackendAvailable === null ? 'Checking...'
-                    : speechBackendAvailable ? 'Available'
+                    : speechBackendAvailable ? speechBackend || 'Available'
                     : 'Not configured'}
                 </span>
               </div>

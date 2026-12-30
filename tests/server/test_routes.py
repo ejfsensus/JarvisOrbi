@@ -1622,15 +1622,26 @@ class TestModelsEndpoint:
         assert [item["id"] for item in resp.json()["data"]] == [model]
         assert resp.json()["data"][0]["owned_by"] == "litellm"
 
-    def test_litellm_provider_model_streams_through_active_engine(self):
-        """A LiteLLM ``provider/model`` ID must not bypass its engine."""
+    def test_remote_model_picker_keeps_configured_alias_and_exact_ids(self):
+        engine = _make_engine(models=["vendor/chat"])
+        engine.engine_id = "openai-compat"
+        app = create_app(
+            engine, "my-alias", engine_name=engine.engine_id, config=_test_config()
+        )
+        models = TestClient(app).get("/v1/models").json()["data"]
+        assert [item["id"] for item in models] == ["my-alias", "vendor/chat"]
+        assert all(item["owned_by"] == "openai-compat" for item in models)
+
+    @pytest.mark.parametrize("gateway", ["litellm", "openai-compat"])
+    def test_provider_model_streams_through_active_engine(self, gateway):
+        """A provider-qualified ID must not bypass its selected gateway."""
         model = "groq/llama-3.3-70b-versatile"
         engine = _make_engine(models=[model])
-        engine.engine_id = "litellm"
+        engine.engine_id = gateway
         app = create_app(
             engine,
             model,
-            engine_name="litellm",
+            engine_name=gateway,
             config=_test_config(),
         )
 
@@ -1654,7 +1665,7 @@ class TestModelsEndpoint:
         assert resp.status_code == 200
         stream_cloud.assert_not_called()
         assert "Hello" in resp.text
-        assert '"engine": "litellm"' in resp.text
+        assert f'"engine": "{gateway}"' in resp.text
 
     def test_configured_nim_model_is_listed(self):
         """Regression for #1226: NIM models (org/model) must reach the Web UI."""

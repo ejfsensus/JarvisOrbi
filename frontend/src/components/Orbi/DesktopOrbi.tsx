@@ -7,6 +7,7 @@ import { useAppStore } from '../../lib/store';
 import { useTtsStore } from '../../lib/tts';
 import { useActivity, phaseFor, type Phase } from '../../lib/orbi/activity';
 import { useResting } from '../../lib/orbi/useResting';
+import { cancelVoice, toggleVoice } from '../../lib/orbi/voiceTurn';
 
 export const useDesktopOrbi = create(() => ({ available: false, quick: false }));
 
@@ -32,6 +33,10 @@ export function PanelSettings() {
           onChange={(e) => update({ orbiPanel: e.target.checked, orbiHidden: false })} />
       </label>
       {settings.orbiPanel && <>
+        <p className="text-xs text-[var(--color-text-secondary)]">
+          Click the orb to speak. Pause or click again to send. Click during a reply to stop.
+          Choose your voice in Speech. Type in the main window.
+        </p>
         <label className="flex items-center justify-between">
           Diameter · {settings.orbiSize} pt
           <input type="range" min={64} max={160} value={settings.orbiSize}
@@ -61,7 +66,7 @@ let turn = 0;
 let instance = 0;
 let lastOwner: string | undefined;
 let lastPhase: Phase | undefined;
-const live = new Set<Phase>(['Thinking','Writing','Working','Searching','Listening','Transcribing','Speaking']);
+const live = new Set<Phase>(['Waiting','Thinking','Writing','Working','Searching','Listening','Transcribing','Speaking']);
 
 function Publisher() {
   const activity = useActivity();
@@ -94,7 +99,18 @@ function Publisher() {
       window.removeEventListener('focus', send);
     };
   }, [phase, owner]);
-  return null;
+  if (!activity.voiceActive) return null;
+  return (
+    <div className="fixed top-3 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 text-sm shadow-lg">
+      <span role="status">{current === 'Idle' ? 'Starting voice…' : current}</span>
+      {current === 'Listening' && (
+        <button type="button" className="underline" onClick={() => void toggleVoice()}>Send</button>
+      )}
+      <button type="button" className="underline" onClick={cancelVoice}>
+        {current === 'Speaking' ? 'Stop' : 'Cancel'}
+      </button>
+    </div>
+  );
 }
 
 export function DesktopOrbi() {
@@ -112,14 +128,18 @@ export function DesktopOrbi() {
         useDesktopOrbi.setState({ quick: payload });
       });
       const offAction = await listen<string>('orbi-action', async ({ payload }) => {
+        if (disposed) return;
         const { settings, updateSettings, importOverlayConversation } = useAppStore.getState();
         switch (payload) {
+          case 'voice': void toggleVoice(); break;
+          case 'cancel-voice': cancelVoice(); break;
           case 'pause': updateSettings({ orbiPaused: !settings.orbiPaused }); break;
           case 'hide': updateSettings({ orbiHidden: true }); break;
           case 'toggle': updateSettings({ orbiHidden: !settings.orbiHidden }); break;
           case 'settings': navigate('/settings'); break;
           case 'open': {
             navigate('/');
+            if (useAppStore.getState().settings.orbiPanel) break;
             const before = useAppStore.getState().activeId;
             if (useDesktopOrbi.getState().quick || useAppStore.getState().streamState.isStreaming) break;
             const id = await importOverlayConversation();
@@ -142,9 +162,20 @@ export function DesktopOrbi() {
   }, [navigate]);
 
   useEffect(() => {
+    const cancel = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') cancelVoice();
+    };
+    window.addEventListener('keydown', cancel);
+    return () => {
+      window.removeEventListener('keydown', cancel);
+      cancelVoice();
+    };
+  }, []);
+
+  useEffect(() => {
     if (available) void configure().catch(() => {
       if (orbiPanel) {
-        toast.error('Cannot start the floating orb. Quick chat is still available.');
+        toast.error('Cannot start the floating orb. Check the Mac app resources.');
         useAppStore.getState().updateSettings({ orbiPanel: false });
       }
     });

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Dict, List, Tuple
 
@@ -197,6 +198,22 @@ def get_engine(
 
     def _usable(engine: InferenceEngine) -> bool:
         return engine.health() and (model is None or engine.can_serve(model))
+
+    if engine_key == "openai-compat":
+        from openjarvis.engine.openai_compat_engines import (
+            RemoteOpenAIEngine,
+            normalize_openai_base_url,
+        )
+
+        host = normalize_openai_base_url(os.environ.get("OPENAI_COMPAT_HOST", ""))
+        if not host.startswith("https://"):
+            logger.warning("Remote inference requires an HTTPS OPENAI_COMPAT_HOST")
+            return None
+        remote = RemoteOpenAIEngine(host=host)
+        if remote.health():
+            return (engine_key, remote)
+        remote.close()
+        return None
 
     if engine_key:
         if not EngineRegistry.contains(engine_key):

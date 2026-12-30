@@ -93,6 +93,7 @@ export function InputArea() {
   const messages = useAppStore((s) => s.messages);
   const orbi = useAppStore((s) => s.settings.orbiChat);
   const speechEnabled = useAppStore((s) => s.settings.speechEnabled);
+  const voiceActive = useActivity((s) => s.voiceActive);
   const maxTokens = useAppStore((s) => s.settings.maxTokens);
   const temperature = useAppStore((s) => s.settings.temperature);
   const createConversation = useAppStore((s) => s.createConversation);
@@ -149,7 +150,7 @@ export function InputArea() {
     prevModelRef.current = selectedModel;
   }, [selectedModel, streamState.isStreaming, resetStream]);
 
-  const micDisabled = speechState !== 'recording' && (!speechEnabled || !speechAvailable || streamState.isStreaming);
+  const micDisabled = speechState !== 'recording' && (voiceActive || !speechEnabled || !speechAvailable || streamState.isStreaming);
   const micReason: 'not-enabled' | 'no-backend' | 'streaming' | undefined =
     !speechEnabled ? 'not-enabled'
     : !speechAvailable ? 'no-backend'
@@ -195,7 +196,7 @@ export function InputArea() {
 
   const sendMessage = useCallback(async () => {
     const content = input.trim();
-    if (!content || streamState.isStreaming || speechState !== 'idle' || useAppStore.getState().streamState.isStreaming) return;
+    if (!content || streamState.isStreaming || speechState !== 'idle' || useActivity.getState().voiceActive || useAppStore.getState().streamState.isStreaming) return;
     if (!selectedModel) {
       toast.error('Pick a model first (⌘K)');
       return;
@@ -686,7 +687,7 @@ export function InputArea() {
             <button
               data-orbi-send=""
               onClick={sendMessage}
-              disabled={speechState !== 'idle' || streamState.isStreaming || !input.trim() || modelLoading || !selectedModel}
+              disabled={voiceActive || speechState !== 'idle' || streamState.isStreaming || !input.trim() || modelLoading || !selectedModel}
               title={selectedModel ? 'Send message' : 'Pick a model first (⌘K)'}
               className="p-2 rounded-xl transition-colors shrink-0 cursor-pointer disabled:opacity-30 disabled:cursor-default"
               style={{

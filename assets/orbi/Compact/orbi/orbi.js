@@ -7,7 +7,8 @@
     // name, frames at 24 fps, next state for one-shots, loop start frame (zero-based)
     ['idle', 352], ['listening', 342], ['thinking', 144, 'composing'],
     ['searching', 360, null, 38], ['composing', 177], ['working', 123, 'idle'],
-    ['success', 61, 'idle'], ['resting', 143], ['dreaming', 128]
+    ['success', 61, 'idle'], ['resting', 143], ['dreaming', 128],
+    ['speaking', 96], ['transcribing', 72], ['waiting', 144]
   ].map(([name, frames, next, start = 0]) => [name, Object.freeze({
     name, frames, next, start, duration:frames/24, loop:!next,
     thumbnail:media(name+'-thumb','webp'), still:media(name,'webp')

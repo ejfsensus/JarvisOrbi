@@ -1,6 +1,8 @@
 #[cfg(any(test, target_os = "macos"))]
 mod orbi;
 #[cfg(target_os = "macos")]
+mod orbi_audio;
+#[cfg(target_os = "macos")]
 mod orbi_host;
 #[cfg(target_os = "macos")]
 mod orbi_panel;
@@ -133,6 +135,7 @@ struct BootPlan {
 /// Default OpenAI-compatible engine key used when a custom endpoint config
 /// omits one (LM Studio is the canonical local server).
 const CUSTOM_FALLBACK_ENGINE: &str = "lmstudio";
+const REMOTE_ENGINE: &str = "openai-compat";
 
 /// Decide what to launch/pull/serve from the inference config + system RAM.
 /// Pure: no I/O, no spawning.
@@ -317,6 +320,7 @@ fn find_project_root() -> Option<std::path::PathBuf> {
     // 3. Fallback: well-known direct paths
     let home = home_dir();
     let direct = [
+        format!("{home}/OrbiJarvis"),
         format!("{home}/OpenJarvis"),
         format!("{home}/projects/hazy/OpenJarvis"),
         format!("{home}/projects/OpenJarvis"),
@@ -1331,7 +1335,14 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
             s.phase = "model".into();
             s.detail = format!("Connecting to {}...", host);
         }
-        if host.is_empty() || !endpoint_reachable(&host, Duration::from_secs(15)).await {
+        if cfg.is_remote() {
+            let keys = cloud_keys_for_inference(&cfg);
+            let key = keys.iter().find(|(name, _)| name == &cfg.credential_name());
+            if let Err(error) = remote_models(&host, key.map(|(_, value)| value.as_str())).await {
+                status.lock().await.error = Some(error);
+                return;
+            }
+        } else if host.is_empty() || !endpoint_reachable(&host, Duration::from_secs(15)).await {
             let mut s = status.lock().await;
             s.error = Some(format!(
                 "Could not reach your custom inference server at {}. \
@@ -1347,7 +1358,7 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
         // Point `jarvis serve` at the user's endpoint by writing the engine
         // host into ~/.openjarvis/config.toml (the env var alone is shadowed by
         // the engine's non-empty default host in the Python layer).
-        if let Some((engine, host)) = &plan.engine_host {
+        if let Some((engine, host)) = plan.engine_host.as_ref().filter(|_| !cfg.is_remote()) {
             if let Err(e) = set_engine_host_in_config(engine, host) {
                 let mut s = status.lock().await;
                 s.error = Some(format!("Could not write engine config: {}", e));
@@ -1550,6 +1561,13 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
                     // this desktop instance launched. A listener that merely
                     // answers /health could be a port squatter; never POST or
                     // otherwise disclose the pending secret to it.
+                    if cfg.is_remote() {
+                        status.lock().await.error = Some(format!(
+                            "Stop the existing server on port {} so OpenJarvis can start your selected remote provider.",
+                            JARVIS_PORT
+                        ));
+                        return;
+                    }
                     match pending_rollback.staged_credential_present() {
                         Ok(true) => {
                             let mut s = status.lock().await;
@@ -1756,8 +1774,20 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
     prepare_backend_python(&mut cmd);
 
     // Inject cloud API keys from secure desktop storage.
+    if cfg.is_remote() {
+        cmd.env(
+            "OPENAI_COMPAT_HOST",
+            cfg.host.as_deref().unwrap_or_default(),
+        );
+        cmd.env_remove("OPENAI_COMPAT_API_KEY");
+    }
+    let credential_name = cfg.credential_name();
     for (key, value) in cloud_keys_for_inference(&cfg) {
-        cmd.env(&key, &value);
+        if cfg.is_remote() && key == credential_name {
+            cmd.env("OPENAI_COMPAT_API_KEY", value);
+        } else {
+            cmd.env(key, value);
+        }
     }
     let jarvis_child = spawn_owned_child(&mut cmd);
 
@@ -2228,9 +2258,14 @@ async fn transcribe_audio(
     let url = format!("{}/v1/speech/transcribe", api_url);
     let client = reqwest::Client::new();
 
+    let mime = if filename.ends_with(".wav") {
+        "audio/wav"
+    } else {
+        "audio/webm"
+    };
     let part = reqwest::multipart::Part::bytes(audio_data)
         .file_name(filename)
-        .mime_str("audio/webm")
+        .mime_str(mime)
         .map_err(|e| format!("Failed to create multipart: {}", e))?;
 
     let mut form = reqwest::multipart::Form::new().part("file", part);
@@ -2373,10 +2408,7 @@ fn managed_cloud_key_names() -> Vec<String> {
 
     let cfg = read_inference_config();
     if matches!(&cfg.kind, SourceKind::Custom) {
-        let engine = cfg
-            .engine
-            .unwrap_or_else(|| CUSTOM_FALLBACK_ENGINE.to_string());
-        let key_name = engine_api_key_name(&engine);
+        let key_name = cfg.credential_name();
         if validate_cloud_key_name(&key_name).is_ok() {
             names.push(key_name);
         }
@@ -2644,6 +2676,9 @@ async fn set_inference_source(
         if cfg.model.as_deref().unwrap_or("").is_empty() {
             return Err("A model name is required for a custom endpoint.".into());
         }
+        if cfg.is_remote() {
+            validate_remote_host(cfg.host.as_deref().unwrap_or_default())?;
+        }
     }
 
     let store = SystemInferenceCredentialStore;
@@ -2742,14 +2777,105 @@ struct PendingInferenceCredential {
     target_key: String,
 }
 
+impl InferenceConfig {
+    fn is_remote(&self) -> bool {
+        matches!(self.kind, SourceKind::Custom) && self.engine.as_deref() == Some(REMOTE_ENGINE)
+    }
+
+    fn credential_name(&self) -> String {
+        if self.is_remote() {
+            return remote_key_name(self.host.as_deref().unwrap_or_default());
+        }
+        engine_api_key_name(self.engine.as_deref().unwrap_or(CUSTOM_FALLBACK_ENGINE))
+    }
+}
+
+// A blank key may reuse a credential only for the very same endpoint.
+fn remote_key_name(host: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let digest = Sha256::digest(normalize_host(host).as_bytes());
+    let id: String = digest.iter().map(|byte| format!("{byte:02X}")).collect();
+    format!("ORBI_{id}_API_KEY")
+}
+
+fn validate_remote_host(host: &str) -> Result<(), String> {
+    let url = reqwest::Url::parse(host).map_err(|_| "Enter a valid remote API base URL.")?;
+    if url.scheme() != "https"
+        || url.host_str().is_none()
+        || url.query().is_some()
+        || url.fragment().is_some()
+        || !url.username().is_empty()
+        || url.password().is_some()
+    {
+        return Err(
+            "Use an HTTPS base URL without credentials, query parameters or fragments.".into(),
+        );
+    }
+    Ok(())
+}
+
+async fn remote_models(host: &str, api_key: Option<&str>) -> Result<Vec<String>, String> {
+    validate_remote_host(host)?;
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(15))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let mut request = client.get(format!("{host}/v1/models"));
+    if let Some(key) = api_key {
+        request = request.bearer_auth(key);
+    }
+    let response = request
+        .send()
+        .await
+        .map_err(|_| "Could not reach the provider. Check the URL and network.")?;
+    let status = response.status();
+    if matches!(status.as_u16(), 401 | 403) {
+        return Err("Provider rejected the API key. Check its value and model access.".into());
+    }
+    if !status.is_success() {
+        return Err(format!(
+            "Provider returned {status} for /v1/models. Check the API base URL."
+        ));
+    }
+    let body: serde_json::Value = response
+        .json()
+        .await
+        .map_err(|_| "Expected a JSON model list.")?;
+    let models = body["data"]
+        .as_array()
+        .ok_or("Expected an OpenAI-compatible model list.")?;
+    Ok(models
+        .iter()
+        .filter_map(|m| m["id"].as_str().map(str::to_owned))
+        .collect())
+}
+
+#[tauri::command]
+async fn list_remote_models(
+    window: tauri::WebviewWindow,
+    host: String,
+    api_key: Option<String>,
+) -> Result<Vec<String>, String> {
+    if window.label() != "main" {
+        return Err("Main window required".into());
+    }
+    let host = normalize_host(&host);
+    validate_remote_host(&host)?;
+    let key = match api_key.filter(|key| !key.trim().is_empty()) {
+        Some(value) => Some(value),
+        None => secure_store_get(&remote_key_name(&host))?,
+    };
+    remote_models(&host, key.as_deref()).await
+}
+
 impl PendingInferenceCredential {
     fn for_config(cfg: &InferenceConfig) -> Option<Self> {
         if cfg.confirmed || !matches!(cfg.kind, SourceKind::Custom) {
             return None;
         }
-        let engine = cfg.engine.as_deref().unwrap_or(CUSTOM_FALLBACK_ENGINE);
         Some(Self {
-            target_key: engine_api_key_name(engine),
+            target_key: cfg.credential_name(),
         })
     }
 }
@@ -2781,8 +2907,7 @@ fn persist_confirmed_inference_config_at(
     let Some(api_key) = api_key else {
         return write_inference_config_at(cfg, path);
     };
-    let Some(target_key) = (matches!(cfg.kind, SourceKind::Custom))
-        .then(|| engine_api_key_name(cfg.engine.as_deref().unwrap_or(CUSTOM_FALLBACK_ENGINE)))
+    let Some(target_key) = (matches!(cfg.kind, SourceKind::Custom)).then(|| cfg.credential_name())
     else {
         return write_inference_config_at(cfg, path);
     };
@@ -3075,10 +3200,19 @@ fn normalize_host(raw: &str) -> String {
 
 /// Check speech backend health.
 #[tauri::command]
-async fn speech_health(api_url: String) -> Result<serde_json::Value, String> {
+async fn speech_health(
+    api_url: String,
+    api_key: Option<String>,
+) -> Result<serde_json::Value, String> {
     let url = format!("{}/v1/speech/health", api_url);
-    let resp = reqwest::get(&url)
+    let mut request = reqwest::Client::new().get(url);
+    if let Some(key) = api_key {
+        request = request.bearer_auth(key);
+    }
+    let resp = request
+        .send()
         .await
+        .and_then(reqwest::Response::error_for_status)
         .map_err(|e| format!("Connection failed: {}", e))?;
     let body: serde_json::Value = resp
         .json()
@@ -3675,7 +3809,11 @@ pub fn run() {
                     if ev.state == ShortcutState::Pressed {
                         #[cfg(target_os = "macos")]
                         unsafe {
-                            native_overlay::toggle();
+                            if orbi_host::enabled() {
+                                orbi_host::shortcut();
+                            } else {
+                                native_overlay::toggle();
+                            }
                         }
                     }
                 }) {
@@ -3719,6 +3857,7 @@ pub fn run() {
             save_cloud_key,
             get_cloud_key_status,
             get_inference_source,
+            list_remote_models,
             set_inference_source,
             toggle_overlay,
             hide_overlay,
@@ -3729,6 +3868,16 @@ pub fn run() {
             orbi_host::configure_orbi,
             #[cfg(target_os = "macos")]
             orbi_host::orbi_status,
+            #[cfg(target_os = "macos")]
+            orbi_host::voice_settings,
+            #[cfg(target_os = "macos")]
+            orbi_audio::local_voices,
+            #[cfg(target_os = "macos")]
+            orbi_audio::listen_orbi,
+            #[cfg(target_os = "macos")]
+            orbi_audio::speak_local,
+            #[cfg(target_os = "macos")]
+            orbi_audio::stop_orbi_audio,
         ])
         .build(tauri::generate_context!())
         .expect("error while building OpenJarvis Desktop")
@@ -4240,6 +4389,50 @@ mod tests {
         assert_eq!(cfg.model.as_deref(), Some("qwen2.5-7b"));
         assert_eq!(cfg.host.as_deref(), Some("http://localhost:1234"));
         assert_eq!(cfg.engine.as_deref(), Some("lmstudio"));
+    }
+
+    #[test]
+    fn remote_setup_uses_a_matching_secure_slot_and_skips_local_models() {
+        let host = "https://gateway.example/api";
+        let cfg = InferenceConfig {
+            kind: SourceKind::Custom,
+            confirmed: false,
+            host: Some(host.into()),
+            model: Some("provider/chat".into()),
+            engine: Some(super::REMOTE_ENGINE.into()),
+        };
+        let plan = boot_plan(&cfg, 8.0);
+        assert!(!plan.launch_ollama);
+        assert!(plan.model_to_pull.is_none());
+        assert!(plan.serve_args.starts_with(&[
+            "--engine".into(),
+            "openai-compat".into(),
+            "--model".into(),
+            "provider/chat".into()
+        ]));
+        let key = cfg.credential_name();
+        assert!(super::validate_cloud_key_name(&key).is_ok());
+        assert_eq!(
+            key,
+            super::remote_key_name("https://gateway.example/api/v1/")
+        );
+        assert_ne!(key, super::remote_key_name("https://gateway.example/other"));
+        assert_ne!(key, super::remote_key_name("https://other.example/api"));
+        assert_eq!(
+            super::PendingInferenceCredential::for_config(&cfg)
+                .unwrap()
+                .target_key,
+            key
+        );
+        assert!(super::validate_remote_host(host).is_ok());
+        for invalid in [
+            "http://gateway.example",
+            "https://key@gateway.example",
+            "https://gateway.example?key=secret",
+            "https://gateway.example#key",
+        ] {
+            assert!(super::validate_remote_host(invalid).is_err());
+        }
     }
 
     #[test]

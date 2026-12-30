@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { SpeechState } from '../../hooks/useSpeech';
 
-export type Phase = 'Setup' | 'Offline' | 'Failed' | 'Listening' | 'Transcribing'
+export type Phase = 'Setup' | 'Offline' | 'Failed' | 'Waiting' | 'Listening' | 'Transcribing'
   | 'Thinking' | 'Searching' | 'Working' | 'Writing' | 'Speaking' | 'Success'
   | 'Idle' | 'Resting' | 'Dreaming';
 
@@ -37,6 +37,8 @@ export function reduceTurn(turn: Turn | null, id: string, fact: Fact): Turn | nu
 }
 
 interface Activity {
+  voice?: 'Waiting' | 'Listening' | 'Transcribing' | 'Failed';
+  voiceActive?: boolean;
   turn: Turn | null;
   speech: SpeechState;
   reachable: boolean | null;
@@ -46,9 +48,10 @@ export const useActivity = create<Activity>(() => ({
   turn: null, speech: 'idle', reachable: null,
 }));
 
-export function phaseFor({ turn, speech, reachable }: Activity, chat: string | null,
+export function phaseFor({ turn, speech, reachable, voice }: Activity, chat: string | null,
                          hasModel: boolean, speaking: boolean, resting: boolean): Phase {
   if (speech === 'recording') return 'Listening';
+  if (voice) return voice;
   if (reachable === false) return 'Offline';
   if (!hasModel) return 'Setup';
   const current = turn?.chat === chat ? turn : null;
@@ -73,7 +76,7 @@ export function settleSuccess() {
 
 export function beginTurn(id: string, chat: string, signal: AbortSignal) {
   clearTimeout(flare);
-  useActivity.setState({ turn: { id, chat, searches: 0, tools: 0, output: false } });
+  useActivity.setState({ voice: undefined, turn: { id, chat, searches: 0, tools: 0, output: false } });
   const publish = (fact: Fact) => {
     const before = useActivity.getState().turn;
     const turn = reduceTurn(before, id, fact);

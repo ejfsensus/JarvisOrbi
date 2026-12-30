@@ -6,6 +6,7 @@ pub enum Phase {
     Setup,
     Offline,
     Failed,
+    Waiting,
     Listening,
     Transcribing,
     Thinking,
@@ -22,7 +23,8 @@ impl Phase {
     fn live(self) -> bool {
         matches!(
             self,
-            Self::Listening
+            Self::Waiting
+                | Self::Listening
                 | Self::Transcribing
                 | Self::Thinking
                 | Self::Searching

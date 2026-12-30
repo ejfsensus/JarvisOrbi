@@ -33,7 +33,8 @@ struct Rect {
 #[derive(Clone, Copy)]
 pub enum Action {
     Open,
-    Quick,
+    Voice,
+    CancelVoice,
     Pause,
     Hide,
     Settings,
@@ -176,7 +177,7 @@ unsafe fn render(p: Panel) {
     let js = format!("window.updateOrbi({}, {})", phase, p.paused || !p.visible);
     let _: () =
         msg_send![p.web,evaluateJavaScript:text(&js) completionHandler:null_mut::<Object>()];
-    let _: () = msg_send![p.button,setAccessibilityLabel:text(&format!("Orbi, {:?}. Toggle quick chat",p.phase))];
+    let _: () = msg_send![p.button,setAccessibilityLabel:text(&format!("Orbi, {:?}. Toggle voice",p.phase))];
 }
 pub fn update(phase: Phase, paused: bool) {
     if let Some(mut p) = PANEL.get() {
@@ -262,13 +263,13 @@ extern "C" fn up(button: &Object, sel: Sel, event: Obj) {
                 save(p);
             }
         } else {
-            (p.action)(Action::Quick);
+            (p.action)(Action::Voice);
         }
     }
 }
 extern "C" fn press(_: &Object, _: Sel) -> BOOL {
     if let Some(p) = PANEL.get() {
-        (p.action)(Action::Quick);
+        (p.action)(Action::Voice);
     }
     YES
 }
@@ -280,10 +281,11 @@ extern "C" fn menu_action(_: &Object, _: Sel, item: Obj) {
     if let Some(p) = PANEL.get() {
         (p.action)(match tag {
             0 => Action::Open,
-            1 => Action::Quick,
+            1 => Action::Voice,
             2 => Action::Pause,
             3 => Action::Hide,
             4 => Action::Settings,
+            5 => Action::CancelVoice,
             _ => return,
         });
     }
@@ -297,9 +299,16 @@ extern "C" fn menu(_: &Object, _: Sel, event: Obj) {
         } else {
             "Pause motion"
         };
-        for (i, label) in ["Open Jarvis", "Quick chat", motion, "Hide orb", "Settings"]
-            .iter()
-            .enumerate()
+        for (i, label) in [
+            "Open Jarvis",
+            "Toggle voice",
+            motion,
+            "Hide orb",
+            "Settings",
+            "Cancel voice",
+        ]
+        .iter()
+        .enumerate()
         {
             let item: Obj = msg_send![menu,addItemWithTitle:text(label) action:sel!(orbiAction:) keyEquivalent:text("")];
             let _: () = msg_send![item,setTarget:p.button];

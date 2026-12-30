@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { synthesizeSpeech, fetchTtsHealth } from './api';
 import { toSpeakableText } from './message-text';
+import { hasMacVoice, loadVoice, runAudio } from './orbi/nativeVoice';
 
 export type TtsState = 'idle' | 'loading' | 'speaking';
 
@@ -83,6 +84,10 @@ export const useTtsStore = create<TtsStore>((set, get) => ({
   autoSpokenId: null,
 
   ensureHealth: () => {
+    if (hasMacVoice()) {
+      set({ available: true });
+      return Promise.resolve();
+    }
     if (healthProbe) return healthProbe;
     healthProbe = fetchTtsHealth()
       .then((health) => {
@@ -113,6 +118,16 @@ export const useTtsStore = create<TtsStore>((set, get) => ({
     controller = ac;
 
     try {
+      if (hasMacVoice()) {
+        await runAudio('speak_local', { text: trimmed, ...loadVoice() }, ac.signal, (event) => {
+          if (mine === token && event === 'speaking') set({ state: 'speaking' });
+        });
+        if (mine === token) {
+          teardown();
+          set({ state: 'idle', speakingId: null });
+        }
+        return;
+      }
       const blob = await synthesizeSpeech(trimmed, { signal: ac.signal });
       if (mine !== token) return;
 
@@ -141,7 +156,7 @@ export const useTtsStore = create<TtsStore>((set, get) => ({
       set({
         state: 'idle',
         speakingId: null,
-        error: err instanceof Error ? err.message : 'Speech synthesis failed',
+        error: err instanceof Error ? err.message : String(err || 'Speech synthesis failed'),
         errorId: id,
       });
     }

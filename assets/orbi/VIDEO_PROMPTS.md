@@ -1,6 +1,20 @@
 # Additional Orbi motion studies
 
-**Make Speaking first.** It currently shares Composing with Writing, even though the user has switched from reading to listening. Next, Transcribing can distinguish a closed microphone from live capture. The third study is optional and needs a reliable new signal before integration.
+## Selected takes
+
+All three studies are integrated in [Compact](Compact/index.html). The source folders were unlabeled. These assignments are based on the direction and timing of the reflections.
+
+| State | Source take | Visual cue | Centre crop | Source frames used | Output frames | Poster index |
+| --- | --- | --- | --- | --- | --- | --- |
+| [Speaking](Compact/orbi/media/speaking.mp4) | `3ae72282` | Violet crests spread outward across the wings | 706 px | 133 | 96 | 48 |
+| [Transcribing](Compact/orbi/media/transcribing.mp4) | `b05d98a2_1080p` | Fine reflections draw inward and align | 1074 px | 99 | 72 | 36 |
+| [Waiting](Compact/orbi/media/waiting.mp4) | `3c0bb354` | A pearly reflection holds around a narrow central gap | 710 px | 176 | 144 | 72 |
+
+The other `b05d98a2` sequence shows the same motion at lower resolution. The brighter `22c3e099` take is an alternate for the inward fold. The selected cycles use a short blend at the join, 24 fps, 384 × 384 silent H.264 and zero-based poster indices. The full PNG sequences remain in the local source folders.
+
+Waiting is tied to the macOS microphone permission prompt. It clears when permission is granted, denied or cancelled. The global approval count has no effect on this state.
+
+## Original generation briefs
 
 Use image-to-video with the [original Idle disc](stills/idle.png) as the identity and framing reference. Use the same source, seed if available, and colour treatment across takes. The prompts are independent. Keep the surrounding interface, wave lines and stars out of the reference. Orbi adds those in the app.
 
@@ -33,4 +47,4 @@ Choose a poster near frame 72. A held poster may be sufficient for a long wait.
 1. Export a square master at 1024 × 1024 or higher and 24 fps, with the same centre and diameter in every frame. Use a fixed antialiased circular alpha mask, transparent outside, opaque inside. Preserve the narrow glass rim. Use sRGB RGBA PNGs with straight alpha and no black or white matte.
 2. Use one directory per take, for example `speaking/v01/speaking_0000.png` through `speaking_0095.png`. End Transcribing at `0071` and Waiting at `0143`. Exclude the duplicate closing frame. Place a selected `poster.png` and a note with fps, crop and poster index alongside each sequence.
 3. Check three consecutive loops on dark navy and near-white at 224 px and 40 px. Reject edge crawl, visible jumps at the seam, flicker, changing diameter or a washed-out centre. Compare adjacent frames around the loop boundary.
-4. Keep masters outside the application bundle. Integration will require silent square H.264 MP4s at 384 × 384 and matching WebP posters for Compact, plus state registration and fallback tests. The player applies its own circular mask. Until then the [nine existing clips](README.md) and text labels continue to work.
+4. Keep masters outside the application bundle. Export silent square H.264 MP4s at 384 × 384 and matching WebP posters for Compact. Register each state and test its fallback. The player applies its own circular mask.

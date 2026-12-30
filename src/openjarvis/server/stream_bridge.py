@@ -220,7 +220,7 @@ class AgentStreamBridge:
                     choices=[
                         StreamChoice(
                             delta=DeltaMessage(content=error_content),
-                            finish_reason="stop",
+                            finish_reason="error",
                         )
                     ],
                 )

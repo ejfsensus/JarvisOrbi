@@ -55,7 +55,33 @@ class OpenAICompatEngine(_OpenAICompatibleEngine):
     _api_prefix = "/v1"
 
 
+class RemoteOpenAIEngine(OpenAICompatEngine):
+    """An explicitly selected remote gateway owns its exact model IDs."""
+
+    is_cloud = True
+
+    def _resolve_model_id(self, model: str) -> str:
+        return model
+
+    def _generation_params(
+        self, model: str, temperature: float, max_tokens: int
+    ) -> dict[str, float | int]:
+        if self._client.base_url.host != "api.openai.com":
+            return super()._generation_params(model, temperature, max_tokens)
+        params: dict[str, float | int] = {"max_completion_tokens": max_tokens}
+        if not model.lower().startswith(("o1", "o3", "o4", "gpt-5")):
+            params["temperature"] = temperature
+        return params
+
+    def health(self) -> bool:
+        try:
+            return self._client.get("/v1/models", timeout=15.0).is_success
+        except Exception:
+            return False
+
+
 __all__ = [name for name, _, _ in _ENGINES.values()] + [
+    "RemoteOpenAIEngine",
     "OpenAICompatEngine",
     "normalize_openai_base_url",
 ]

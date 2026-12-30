@@ -10,6 +10,7 @@
   },
   "scripts": {
     "dev": "vite",
+    "dev:orbi": "npm run build:tauri && VITE_OPENJARVIS_NO_UPDATER=1 OPENJARVIS_ROOT=\"$PWD/..\" tauri dev --config src-tauri/orbi.conf.json",
     "build": "tsc -b && vite build",
     "build:tauri": "tsc -b && vite build --outDir dist",
     "preview": "vite preview",

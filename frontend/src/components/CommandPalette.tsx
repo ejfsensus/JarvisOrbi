@@ -101,6 +101,11 @@ export function CommandPalette() {
   const inputRef = useRef<HTMLInputElement>(null);
 
   const models = useAppStore((s) => s.models);
+  const remote = models.some((model) => model.owned_by === 'openai-compat');
+  const tabs: Tab[] = remote ? ['installed'] : ['installed', 'catalogue', 'cloud'];
+  useEffect(() => {
+    if (remote) setTab('installed');
+  }, [remote]);
   const selectedModel = useAppStore((s) => s.selectedModel);
   const setSelectedModel = useAppStore((s) => s.setSelectedModel);
   const setModels = useAppStore((s) => s.setModels);
@@ -270,7 +275,7 @@ export function CommandPalette() {
   };
 
   const TAB_LABELS: Record<Tab, string> = {
-    installed: `Installed Models (${models.length})`,
+    installed: `${remote ? 'Provider' : 'Installed'} Models (${models.length})`,
     catalogue: 'Download',
     cloud: 'Cloud Models',
   };
@@ -293,7 +298,7 @@ export function CommandPalette() {
       >
         {/* Tabs */}
         <div className="flex" style={{ borderBottom: '1px solid var(--color-border)' }}>
-          {(['installed', 'catalogue', 'cloud'] as Tab[]).map((t) => (
+          {tabs.map((t) => (
             <button
               key={t}
               onClick={() => setTab(t)}
@@ -379,7 +384,7 @@ export function CommandPalette() {
                       className="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"
                       style={{ background: 'none', border: 'none', padding: 0 }}
                     >
-                      {model.owned_by === 'litellm' ? (
+                      {model.owned_by === 'litellm' || model.owned_by === 'openai-compat' ? (
                         <Cloud size={16} style={{ color: isActive ? 'var(--color-accent)' : 'var(--color-text-tertiary)' }} />
                       ) : (
                         <Cpu size={16} style={{ color: isActive ? 'var(--color-accent)' : 'var(--color-text-tertiary)' }} />
@@ -395,7 +400,7 @@ export function CommandPalette() {
                         </span>
                       )}
                     </button>
-                    {model.owned_by !== 'litellm' && (
+                    {model.owned_by !== 'litellm' && model.owned_by !== 'openai-compat' && (
                       <button
                         onClick={() => handleDelete(model.id)}
                         disabled={isDeleting}

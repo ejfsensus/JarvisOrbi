@@ -35,4 +35,4 @@ The still number refers to the original 1-based frame in the local archive. Seve
 | <img src="stills/resting.png" width="56" alt=""> | Resting | Shrine | 60 | 848 |
 | <img src="stills/dreaming.png" width="56" alt=""> | Dreaming | Kaleidoscope | 36 | 652 |
 
-The production candidate is the small player, its nine MP4s and nine WebP posters. The demo thumbnails, PNGs, preview screenshot and alternate resolution can stay out of app bundles. The original video generations, full frame sequences and redundant ZIPs remain outside this repository.
+Compact also includes [Speaking, Transcribing and Waiting](VIDEO_PROMPTS.md). Use the cards or arrow keys to browse all twelve states. Studio retains the original nine. The application bundles the Compact player, twelve MP4s and twelve WebP posters. Demo thumbnails, full frame sequences, alternate takes and ZIPs stay outside the app bundle.

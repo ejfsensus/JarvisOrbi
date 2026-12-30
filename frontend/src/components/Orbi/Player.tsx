@@ -5,8 +5,8 @@ import type { Phase } from '../../lib/orbi/activity';
 const base = '/orbi/v1';
 const clips: Record<Phase, string> = {
   Setup: 'resting', Offline: 'resting', Failed: 'resting', Listening: 'listening',
-  Transcribing: 'thinking', Thinking: 'thinking', Working: 'working', Searching: 'searching',
-  Speaking: 'composing', Writing: 'composing', Success: 'success', Idle: 'idle',
+  Transcribing: 'transcribing', Thinking: 'thinking', Working: 'working', Searching: 'searching',
+  Speaking: 'speaking', Writing: 'composing', Success: 'success', Idle: 'idle', Waiting: 'waiting',
   Resting: 'resting', Dreaming: 'dreaming',
 };
 

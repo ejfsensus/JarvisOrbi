@@ -79,6 +79,49 @@ def check_chat(browser: Browser, url: str) -> None:
     assert not any("/orbi/v1/" in request for request in requests)
     page.goto(url + "/settings")
     page.get_by_role("switch", name="Orbi in chat").click()
+    # Simulate desktop IPC after web startup. No keys or voice samples leave
+    # this browser context. The navigation below discards the temporary bridge.
+    page.evaluate("""() => {
+      Object.defineProperty(navigator, 'platform', {value:'MacIntel'});
+      window.__TAURI_INTERNALS__ = {
+        transformCallback: () => 1,
+        invoke: async (command, args) => {
+          if (command === 'list_remote_models') {
+            window.checked = args;
+            return ['vendor/test-chat'];
+          }
+          if (command === 'set_inference_source') window.saved = args;
+          if (command === 'local_voices')
+            return [{id:'test.voice',name:'Test',language:'en-US'}];
+          if (command === 'speak_local') window.preview = args.voice;
+        }
+      };
+    }""")
+    page.locator('select:has(option[value="custom"])').select_option("custom")
+    provider = page.get_by_label("Server type", exact=True)
+    provider.select_option("openrouter")
+    key = page.get_by_label("API key", exact=True)
+    key.fill("mock-only")
+    page.get_by_text("Check connection and list models").click()
+    expect(page.locator("#provider-models option")).to_have_attribute(
+        "value", "vendor/test-chat"
+    )
+    assert page.evaluate("checked.host") == "https://openrouter.ai/api/v1"
+    page.get_by_label("Model ID", exact=True).fill("vendor/test-chat")
+    page.get_by_text("Save inference source").click()
+    page.wait_for_function("window.saved?.engine === 'openai-compat'")
+    assert page.evaluate("saved.model") == "vendor/test-chat"
+    expect(key).to_have_value("")
+    key.fill("other-mock-key")
+    provider.select_option("groq")
+    expect(key).to_have_value("")
+    expect(page.get_by_label("Server URL")).to_have_value(
+        "https://api.groq.com/openai/v1"
+    )
+    assert "mock-key" not in page.evaluate("JSON.stringify(localStorage)")
+    page.get_by_label("Mac voice", exact=True).select_option("test.voice")
+    page.get_by_text("Preview voice", exact=True).click()
+    page.wait_for_function("window.preview === 'test.voice'")
     page.goto(url)
     orb = page.locator("orbi-player")
     expect(orb).to_have_count(1)
@@ -249,4 +292,4 @@ if __name__ == "__main__":
             check_chat(browser, f"http://127.0.0.1:{args.port}")
         finally:
             browser.close()
-    print("Orbi chat and quick-chat checks passed")
+    print("Orbi chat, quick chat, remote provider and Mac voice checks passed")

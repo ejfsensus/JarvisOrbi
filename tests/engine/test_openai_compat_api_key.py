@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import httpx
 import pytest
 import respx
@@ -18,6 +20,44 @@ _CHAT_RESPONSE = {
     "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
     "model": "m",
 }
+
+
+@pytest.mark.parametrize(
+    ("base", "model"),
+    [
+        ("https://gateway.example/api/v1", "vendor/model-1"),
+        ("https://api.openai.com/v1", "gpt-5-mini"),
+    ],
+)
+def test_desktop_remote_provider(monkeypatch, base, model):
+    from openjarvis.core.config import JarvisConfig
+    from openjarvis.engine import get_engine
+
+    monkeypatch.setenv("OPENAI_COMPAT_HOST", base + "/")
+    monkeypatch.setenv("OPENAI_COMPAT_API_KEY", "test-key")
+    with respx.mock:
+        lookup = respx.get(base + "/models").mock(
+            return_value=httpx.Response(200, json={"data": [{"id": model}]})
+        )
+        chat = respx.post(base + "/chat/completions").mock(
+            return_value=httpx.Response(200, json=_CHAT_RESPONSE)
+        )
+        resolved = get_engine(JarvisConfig(), "openai-compat", model=model)
+        assert resolved is not None
+        _, engine = resolved
+        assert engine.list_models() == [model]
+        engine.generate([Message(role=Role.USER, content="hi")], model=model)
+        for route in (lookup, chat):
+            headers = route.calls.last.request.headers
+            assert headers["Authorization"] == "Bearer test-key"
+        payload = json.loads(chat.calls.last.request.content)
+        assert payload["model"] == model
+        if model == "gpt-5-mini":
+            assert "max_completion_tokens" in payload
+            assert "temperature" not in payload
+        else:
+            assert "max_tokens" in payload
+        engine.close()
 
 
 class TestAuthorizationHeader:

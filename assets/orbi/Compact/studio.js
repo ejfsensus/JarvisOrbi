@@ -23,7 +23,7 @@ function refresh(){
   $('#name').textContent=label(state);
   player.setAttribute('aria-label',label(state)+' orb');
   icon($('.behavior'),cfg.loop&&!sequence?'repeat':'arrow');
-  $('#mode').textContent=sequence?'Sequence '+(names.indexOf(state)+1)+' of 9':cfg.loop?'Loop':'One shot';
+  $('#mode').textContent=sequence?'Sequence '+(names.indexOf(state)+1)+' of '+names.length:cfg.loop?'Loop':'One shot';
   $('#length').textContent=Number(cfg.duration.toFixed(1))+'s';
   $('#duration').textContent=clock(Math.ceil(cfg.duration));
   for(const card of document.querySelectorAll('.card')) card.setAttribute('aria-pressed',card.dataset.name===state);

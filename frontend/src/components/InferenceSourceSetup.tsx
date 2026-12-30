@@ -1,5 +1,6 @@
 import { useReducer, useState, type FormEvent } from 'react';
 import { ArrowLeft, Cpu, Download, Loader2, Server, ShieldCheck } from 'lucide-react';
+import { EndpointFields, defaultEndpoint } from './EndpointFields';
 import {
   resetInferenceSource,
   stageInferenceSource,
@@ -53,8 +54,8 @@ export async function persistAndStartInferenceSource(
 
 function SetupFrame({ children }: { children: React.ReactNode }) {
   return (
-    <div className="fixed inset-0 flex items-center justify-center" style={{ background: 'var(--color-bg)' }}>
-      <div className="w-full max-w-lg px-6">
+    <div className="fixed inset-0 overflow-y-auto" style={{ background: 'var(--color-bg)' }}>
+      <div className="min-h-full flex flex-col justify-center w-full max-w-lg mx-auto px-6 py-6">
         <div className="text-center mb-8">
           <div
             className="w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-4"
@@ -116,7 +117,7 @@ export function InferenceSourceChooser({
               OpenAI-compatible server
             </span>
             <span className="block text-xs mt-1" style={{ color: 'var(--color-text-secondary)' }}>
-              Connect to LM Studio, vLLM, SGLang, llama.cpp, MLX, or another compatible endpoint. Ollama stays off.
+              Connect to OpenAI, OpenRouter, Groq, a remote gateway or a local server such as LM Studio.
             </span>
           </span>
         </button>
@@ -238,10 +239,8 @@ export function CustomEndpointSetup({
   busy?: boolean;
   error?: string;
 }) {
-  const [host, setHost] = useState('http://localhost:1234/v1');
-  const [model, setModel] = useState('');
-  const [engine, setEngine] = useState('lmstudio');
-  const [apiKey, setApiKey] = useState('');
+  const [endpoint, setEndpoint] = useState(defaultEndpoint);
+  const { host, model, engine, apiKey } = endpoint;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -254,12 +253,6 @@ export function CustomEndpointSetup({
     });
   };
 
-  const fieldStyle = {
-    background: 'var(--color-surface)',
-    color: 'var(--color-text)',
-    border: '1px solid var(--color-border)',
-  };
-
   return (
     <SetupFrame>
       <BackButton onClick={onCancel} label="Cancel" disabled={busy} />
@@ -269,62 +262,10 @@ export function CustomEndpointSetup({
             Connect your server
           </h2>
           <p className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
-            OpenJarvis will connect only after you submit this form. Ollama will not start or download models.
+            Test the connection or save to connect. Ollama will not start or download models.
           </p>
         </div>
-        <label className="text-xs font-medium" style={{ color: 'var(--color-text-secondary)' }}>
-          Server URL
-          <input
-            aria-label="Server URL"
-            type="url"
-            required
-            value={host}
-            onChange={(event) => setHost(event.target.value)}
-            className="block w-full mt-1.5 px-3 py-2 rounded-lg text-sm outline-none"
-            style={fieldStyle}
-          />
-        </label>
-        <label className="text-xs font-medium" style={{ color: 'var(--color-text-secondary)' }}>
-          Model ID
-          <input
-            aria-label="Model ID"
-            type="text"
-            required
-            value={model}
-            onChange={(event) => setModel(event.target.value)}
-            placeholder="qwen2.5-7b-instruct"
-            className="block w-full mt-1.5 px-3 py-2 rounded-lg text-sm outline-none"
-            style={fieldStyle}
-          />
-        </label>
-        <label className="text-xs font-medium" style={{ color: 'var(--color-text-secondary)' }}>
-          Server type
-          <select
-            aria-label="Server type"
-            value={engine}
-            onChange={(event) => setEngine(event.target.value)}
-            className="block w-full mt-1.5 px-3 py-2 rounded-lg text-sm outline-none"
-            style={fieldStyle}
-          >
-            <option value="lmstudio">LM Studio</option>
-            <option value="vllm">vLLM</option>
-            <option value="sglang">SGLang</option>
-            <option value="llamacpp">llama.cpp</option>
-            <option value="mlx">MLX</option>
-          </select>
-        </label>
-        <label className="text-xs font-medium" style={{ color: 'var(--color-text-secondary)' }}>
-          API key (optional)
-          <input
-            aria-label="API key"
-            type="password"
-            value={apiKey}
-            onChange={(event) => setApiKey(event.target.value)}
-            autoComplete="off"
-            className="block w-full mt-1.5 px-3 py-2 rounded-lg text-sm outline-none"
-            style={fieldStyle}
-          />
-        </label>
+        <EndpointFields value={endpoint} onChange={setEndpoint} disabled={busy} />
         {error && <SetupError message={error} />}
         <button
           type="submit"

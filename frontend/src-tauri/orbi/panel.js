@@ -3,8 +3,9 @@
 (() => {
   const clips = {
     Setup:'resting', Offline:'resting', Failed:'resting', Listening:'listening',
-    Transcribing:'thinking', Thinking:'thinking', Working:'working', Searching:'searching',
-    Speaking:'composing', Writing:'composing', Success:'success', Idle:'idle', Resting:'resting',
+    Transcribing:'transcribing', Thinking:'thinking', Working:'working', Searching:'searching',
+    Speaking:'speaking', Writing:'composing', Success:'success', Idle:'idle', Resting:'resting',
+    Waiting:'waiting',
   };
   const disc = document.getElementById('disc');
   const label = document.getElementById('label');

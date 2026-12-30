@@ -74,7 +74,8 @@ fn emit(action: &str) {
 
 fn action(which: Action) {
     match which {
-        Action::Quick => unsafe { native_overlay::toggle() },
+        Action::Voice => emit("voice"),
+        Action::CancelVoice => emit("cancel-voice"),
         Action::Pause => emit("pause"),
         Action::Hide => emit("hide"),
         Action::Open | Action::Settings => {
@@ -92,6 +93,21 @@ fn action(which: Action) {
                 });
             }
         }
+    }
+}
+
+pub fn shortcut() {
+    if OPTIONS.get().hidden {
+        action(Action::Open);
+    } else {
+        action(Action::Voice);
+    }
+}
+
+#[tauri::command]
+pub fn voice_settings(window: WebviewWindow) {
+    if window.label() == "main" && enabled() {
+        on_main_thread(|| action(Action::Settings));
     }
 }
 
@@ -154,12 +170,14 @@ pub fn quick_reload() {
 }
 
 pub fn reload() {
+    super::orbi_audio::shutdown();
     STATE.with_borrow_mut(|s| s.reset_main());
     BUSY.set(false);
     refresh();
 }
 
 pub fn shutdown() {
+    super::orbi_audio::shutdown();
     ENABLED.store(false, Ordering::Relaxed);
     STATE.with_borrow_mut(|s| *s = Coordinator::default());
     orbi_panel::destroy();
@@ -187,6 +205,14 @@ pub async fn configure_orbi(
     on_main_thread(move || {
         let previous = OPTIONS.replace(options);
         ENABLED.store(options.enabled, Ordering::Relaxed);
+        if previous.enabled && (!options.enabled || options.hidden) {
+            super::orbi_audio::shutdown();
+        }
+        if !previous.enabled && options.enabled {
+            unsafe {
+                native_overlay::hide();
+            }
+        }
         if options.enabled {
             if !previous.enabled
                 || previous.size != options.size

@@ -21,6 +21,7 @@ export function ChatArea() {
   const activeId = useAppStore((s) => s.activeId);
   const messages = useAppStore((s) => s.messages);
   const streamState = useAppStore((s) => s.streamState);
+  const remote = useAppStore((s) => s.models.some((m) => m.owned_by === 'openai-compat'));
   const systemPanelOpen = useAppStore((s) => s.systemPanelOpen);
   const toggleSystemPanel = useAppStore((s) => s.toggleSystemPanel);
   const navigate = useNavigate();
@@ -194,7 +195,9 @@ export function ChatArea() {
               {getGreeting()}
             </h2>
             <p className="text-sm text-center max-w-sm mb-6" style={{ color: 'var(--color-text-secondary)' }}>
-              {orbi ? 'What would you like to work on?' : 'Ask anything. Your AI runs locally — private, fast, and always available.'}
+              {orbi ? 'What would you like to work on?' : remote
+                ? 'Your selected provider receives messages and voice transcripts.'
+                : 'Ask anything. Your AI runs locally — private, fast, and always available.'}
             </p>
 
             {/* Quick action hints */}

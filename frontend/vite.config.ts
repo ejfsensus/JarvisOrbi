@@ -33,7 +33,7 @@ export default defineConfig({
         const stage = (file: string) => copyFileSync(path.join(source, file), path.join(target, file));
         stage('orbi.js');
         for (const clip of ['idle', 'resting', 'thinking', 'working', 'listening',
-          'searching', 'composing', 'success', 'dreaming']) {
+          'searching', 'composing', 'success', 'dreaming', 'speaking', 'transcribing', 'waiting']) {
           stage('media/' + clip + '.mp4');
           stage('media/' + clip + '.webp');
         }

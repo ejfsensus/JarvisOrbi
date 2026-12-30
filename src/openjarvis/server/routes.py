@@ -542,7 +542,7 @@ def _uses_direct_cloud_router(engine: Any, model: str) -> bool:
     if not is_cloud_model(model):
         return False
     engine_key = _engine_key_for_model(engine, model)
-    if engine_key == "litellm":
+    if engine_key in ("litellm", "openai-compat"):
         return False
     if engine_key == "nim":
         # Bare org/model IDs belong to the configured NIM backend. Explicit
@@ -831,7 +831,7 @@ async def _handle_agent_stream(
                         delta=DeltaMessage(
                             content=f"Sorry, an error occurred: {exc}",
                         ),
-                        finish_reason="stop",
+                        finish_reason="error",
                     )
                 ],
             )
@@ -977,7 +977,7 @@ async def _handle_stream_tools(
                         delta=DeltaMessage(
                             content=f"\n\nError during generation: {exc}",
                         ),
-                        finish_reason="stop",
+                        finish_reason="error",
                     )
                 ],
             )
@@ -1145,7 +1145,7 @@ async def _handle_stream(
                         delta=DeltaMessage(
                             content=f"\n\nError during generation: {exc}",
                         ),
-                        finish_reason="stop",
+                        finish_reason="error",
                     )
                 ],
             )
@@ -1227,15 +1227,21 @@ async def list_models(request: Request) -> ModelListResponse:
     # Fall back to direct Ollama query only when the engine returns nothing.
     engine = request.app.state.engine
     all_ids = await asyncio.to_thread(engine.list_models)
+    # A gateway may accept an explicit deployment alias absent from /models.
+    # Never fill a remote picker with local Ollama IDs on an empty response.
+    active_model = getattr(request.app.state, "model", "")
+    remote = _engine_key_for_model(engine, active_model) == "openai-compat"
+    if remote and active_model and active_model not in all_ids:
+        all_ids = [active_model, *all_ids]
     known_models = set(all_ids)
     model_ids = [
         m
         for m in all_ids
         if not is_cloud_model(m)
-        or _engine_key_for_model(engine, m) in ("litellm", "nim")
+        or _engine_key_for_model(engine, m) in ("litellm", "nim", "openai-compat")
         or _local_engine_advertises(engine, m, known_models=known_models)
     ]
-    if not model_ids:
+    if not model_ids and not remote:
         model_ids = await list_local_models()
 
     # Keep embed-only models out of the chat model picker. They still work for
@@ -1247,7 +1253,6 @@ async def list_models(request: Request) -> ModelListResponse:
     # chatModels[0] when it has no stored preference, so without this the
     # picker lands on whatever the engine happens to list first (e.g. a 1B
     # model) instead of [intelligence] default_model.
-    active_model = getattr(request.app.state, "model", "")
     if active_model and active_model in model_ids:
         model_ids = [active_model] + [m for m in model_ids if m != active_model]
 
@@ -1257,7 +1262,8 @@ async def list_models(request: Request) -> ModelListResponse:
                 id=mid,
                 owned_by=(
                     _engine_key_for_model(engine, mid)
-                    if _engine_key_for_model(engine, mid) in ("litellm", "nim")
+                    if _engine_key_for_model(engine, mid)
+                    in ("litellm", "nim", "openai-compat")
                     else "openjarvis"
                 ),
             )

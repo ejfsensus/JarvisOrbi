@@ -292,7 +292,8 @@ def serve(
         or os.environ.get("GOOGLE_API_KEY")
         or os.environ.get("OPENROUTER_API_KEY")
     )
-    if _has_cloud and engine_name != "cloud":
+    pinned_remote = engine_name == "openai-compat"
+    if _has_cloud and engine_name != "cloud" and not pinned_remote:
         try:
             from openjarvis.engine.cloud import CloudEngine
 
@@ -329,7 +330,8 @@ def serve(
         logger.debug("Engine instrumentation failed: %s", exc)
 
     # Discover models
-    all_engines = discover_engines(config)
+    # Keep duplicate provider-qualified model IDs on the selected gateway.
+    all_engines = [(engine_name, engine)] if pinned_remote else discover_engines(config)
     all_models = discover_models(all_engines)
     for ek, model_ids in all_models.items():
         merge_discovered_models(ek, model_ids)

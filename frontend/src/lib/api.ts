@@ -274,7 +274,7 @@ const _CLOUD_PREFIXES = ['gpt-', 'o1-', 'o3-', 'o4-', 'claude-', 'gemini-', 'ope
 
 export async function preloadModel(modelName: string, owner?: string): Promise<void> {
   // Cloud models don't need Ollama preloading
-  if (owner === 'litellm' || _CLOUD_PREFIXES.some(p => modelName.startsWith(p))) {
+  if (owner === 'openai-compat' || owner === 'litellm' || _CLOUD_PREFIXES.some(p => modelName.startsWith(p))) {
     return;
   }
   // Trigger Ollama to load the model into memory (empty prompt, no generation).
@@ -473,7 +473,7 @@ export async function fetchTtsHealth(): Promise<TtsHealth> {
 export async function fetchSpeechHealth(): Promise<SpeechHealth> {
   if (isTauri()) {
     try {
-      return await tauriInvoke<SpeechHealth>('speech_health');
+      return await tauriInvoke<SpeechHealth>('speech_health', { apiKey: getApiKey() || null });
     } catch {
       return { available: false };
     }

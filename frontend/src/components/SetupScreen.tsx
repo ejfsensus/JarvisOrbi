@@ -106,7 +106,7 @@ export function SetupScreen({ onReady }: { onReady: () => void }) {
         const recommended = rec.model && chatModels.some((m) => m.id === rec.model)
           ? rec.model
           : chatModels[0]?.id || '';
-        if (recommended && !hadSelection) {
+        if (recommended && !hadSelection && s.source !== 'custom' && !store.settings.defaultModel) {
           store.setSelectedModel(recommended);
         }
       } catch {
